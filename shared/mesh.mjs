@@ -9,6 +9,15 @@ const ellipse = (x, y, rx, ry = rx, n = 72) => Array.from({ length: n }, (_, i) 
   return [x + rx * Math.cos(angle), y + ry * Math.sin(angle)]
 })
 
+function roundHangingLoop() {
+  // Leave the bottom quarter open so the outer rim closes the hanging hole.
+  const arc = radius => Array.from({ length: 37 }, (_, i) => {
+    const angle = -Math.PI / 4 + i * Math.PI / 24
+    return [radius * Math.cos(angle), 47.6 + radius * Math.sin(angle)]
+  })
+  return polygon([...arc(8), ...arc(4.35).reverse()])
+}
+
 function silhouette(shape, legacy = false) {
   if (shape === 'round') return ellipse(0, -3, 50, 48)
   if (shape === 'star') return Array.from({ length: 10 }, (_, i) => {
@@ -436,7 +445,7 @@ function stencilCuts(cutouts, width) {
   })
 }
 
-export function ornamentMesh(design, font, style = design.style ?? 'silhouette', part = 'whole', legacyOutline = false) {
+export function ornamentMesh(design, font, style = design.style ?? 'silhouette', part = 'whole', legacyOutline = false, legacyRoundLoop = false) {
   const { shape, text, year, motif, size, thickness } = design
   const points = silhouette(shape, legacyOutline)
   const body = polygon(points)
@@ -448,8 +457,12 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
   const separateCuff = style === 'silhouette' && hasSeparateCuff(design)
   const stockingSection = (low, high) => polygon([[-70,low],[70,low],[70,high],[-70,high]])
   const punch = polygon(ellipse(0, holeY, 3.6, 3.6, 32))
-  const blank = hanger === 'loop' ? clip.difference(clip.union(body, collar, loop), hole) :
-    hanger === 'hole' ? clip.difference(body, punch) : clip.union(body)
+  let blank = hanger === 'hole' ? clip.difference(body, punch) : clip.union(body)
+  if (hanger === 'loop') {
+    blank = shape === 'round' && !legacyRoundLoop
+      ? clip.union(body, roundHangingLoop())
+      : clip.difference(clip.union(body, collar, loop), hole)
+  }
   let area = interior(legacyOutline ? shape + '-original' : shape, points, body)
   if (hanger === 'hole') area = clip.difference(area, polygon(ellipse(0, holeY, 7, 7, 32)))
   if (separateCuff) area = clip.intersection(area, stockingSection(-70, 28))

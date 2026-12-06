@@ -5,7 +5,7 @@ import { hasSeparateCuff, ornamentFont } from '~~/shared/ornament.mjs'
 const fonts = new Map<string, Promise<ReturnType<typeof opentype.parse>>>()
 
 export default defineEventHandler(async (event) => {
-  const { design, style, legacyOutline } = await requirePaidDesign(event)
+  const { design, style, legacyOutline, legacyRoundLoop } = await requirePaidDesign(event)
   const part = getQuery(event).part ?? 'whole'
   const stockingPart = (part === 'body' || part === 'cuff') && hasSeparateCuff(design) && !legacyOutline
   const raisedPart = (part === 'base' || part === 'accent') && style === 'raised'
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     fonts.delete(filename)
     throw error
   }))
-  const mesh = ornamentMesh(design, await fonts.get(filename), style, part, legacyOutline)
+  const mesh = ornamentMesh(design, await fonts.get(filename), style, part, legacyOutline, legacyRoundLoop)
   if (!mesh.vertices.length) throw createError({ statusCode: 404, statusMessage: 'This ornament part has no geometry.' })
   const slug = design.text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
