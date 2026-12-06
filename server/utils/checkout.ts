@@ -4,11 +4,12 @@ import { price, validateDesign } from '~~/shared/ornament.mjs'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const cookieName = (id: string) => 'ornament_' + id
-const currentProduct = 'evergreen-ornament-v3'
+const currentProduct = 'evergreen-ornament-v4'
 const originalPrice = { amount: 499, currency: 'usd' }
 const products = new Map([
   ['evergreen-ornament-v1', originalPrice],
   ['evergreen-ornament-v2', originalPrice],
+  ['evergreen-ornament-v3', price],
   [currentProduct, price]
 ])
 
@@ -133,6 +134,6 @@ export async function requirePaidDesign(event: H3Event) {
   if (saved && metadata.objects) saved.objects = JSON.parse(metadata.objects)
   const design = validateDesign(saved)
   if (!design) throw createError({ statusCode: 404, statusMessage: 'The ornament design could not be found.' })
-  const style = metadata.product === 'evergreen-ornament-v1' ? 'relief' : 'silhouette'
-  return { design, style, legacyOutline: metadata.product !== currentProduct }
+  const style = metadata.product === 'evergreen-ornament-v1' ? 'relief' : design.style
+  return { design, style, legacyOutline: metadata.product === 'evergreen-ornament-v1' || metadata.product === 'evergreen-ornament-v2' }
 }

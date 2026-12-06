@@ -32,9 +32,15 @@ export const objectTypes = [
 ]
 
 export const movableFields = ['text', 'subtitle', 'year', 'motif']
+export const styles = [
+  { id: 'frame', name: 'Open frame', description: 'See through around the lettering' },
+  { id: 'raised', name: 'Raised details', description: 'Solid backing with a raised design' },
+  { id: 'silhouette', name: 'Stencil', description: 'Solid backing with cut-through details' }
+]
 
 export const borders = [
   { id: 'none', name: 'Plain' },
+  { id: 'rim', name: 'Continuous rim' },
   { id: 'dots', name: 'Perforated dots' },
   { id: 'stitched', name: 'Stitched edge' }
 ]
@@ -63,10 +69,22 @@ export const price = { amount: 495, currency: 'aud', label: 'A$4.95' }
 export const defaults = {
   shape: 'round', text: 'The Wilsons', subtitle: '', year: '2026', motif: 'snowflake',
   color: 'pine', size: 80, thickness: 3, border: 'none', hanger: 'loop', lettering: 100,
-  positions: {}, objects: [], cuffColor: 'none'
+  positions: {}, objects: [], cuffColor: 'none', style: 'silhouette', accentColor: 'cranberry'
 }
 
 export const presets = [
+  { name: 'Open snowflake', icon: '❄', design: { style: 'frame', shape: 'round', motif: 'snowflake', color: 'cranberry', year: '',
+    positions: { motif: { x: 0, y: 33 } },
+    objects: [
+      { type: 'snowflake', x: 0, y: -38, radius: 10 },
+      ...[[-31,23],[31,23],[-31,-31],[31,-31]].map(([x,y]) => ({ type: 'stars', x, y, radius: 6 }))
+    ] } },
+  { name: 'Two-colour bauble', icon: '✦', design: { style: 'raised', shape: 'round', motif: 'none', border: 'rim', color: 'pine', accentColor: 'cranberry', year: '',
+    objects: [
+      { type: 'snowflake', x: 22, y: 22, radius: 10 },
+      { type: 'snowflake', x: -23, y: -27, radius: 10 },
+      ...[[-25,23],[29,-25],[0,33],[-33,4]].map(([x,y]) => ({ type: 'stars', x, y, radius: 5 }))
+    ] } },
   { name: 'Classic Christmas', icon: '❄', design: { shape: 'round', motif: 'snowflake', border: 'dots', color: 'pine' } },
   { name: 'Starry night', icon: '✦', design: { shape: 'star', motif: 'moon', color: 'frost' } },
   { name: 'Gift tag', icon: '◇', design: { shape: 'tag', motif: 'stars', border: 'stitched', hanger: 'hole', color: 'honey' } },
@@ -76,7 +94,7 @@ export const presets = [
 ]
 
 export function hasSeparateCuff(design) {
-  return design.shape === 'stocking' && colors.some(color => color.id === design.cuffColor)
+  return (design.style ?? 'silhouette') === 'silhouette' && design.shape === 'stocking' && colors.some(color => color.id === design.cuffColor)
 }
 
 const validText = text => typeof text === 'string' && /^[a-zA-Z0-9À-ÖØ-öø-ÿ .,'’&!\-]{0,20}$/u.test(text)
@@ -86,9 +104,11 @@ const validPoint = point => point && ['x', 'y'].every(axis =>
 export function validateDesign(value) {
   if (!value || typeof value !== 'object') return null
   const { shape, text, subtitle = '', year, motif, color, size, thickness,
-    border = 'none', hanger = 'loop', lettering = 100, positions = {}, objects = [], cuffColor = 'none' } = value
-  if (![ [shapes, shape], [motifs, motif], [colors, color], [borders, border], [hangers, hanger] ]
+    border = 'none', hanger = 'loop', lettering = 100, positions = {}, objects = [], cuffColor = 'none',
+    style = 'silhouette', accentColor = defaults.accentColor } = value
+  if (![ [shapes, shape], [motifs, motif], [colors, color], [colors, accentColor], [styles, style], [borders, border], [hangers, hanger] ]
     .every(([options, selected]) => options.some(item => item.id === selected))) return null
+  if (style !== 'silhouette' && shape !== 'round') return null
   if (cuffColor !== 'none' && !colors.some(item => item.id === cuffColor)) return null
   if (!validText(text) || !validText(subtitle) || typeof year !== 'string' || !/^\d{0,4}$/.test(year)) return null
   if (!Number.isInteger(size) || size < 60 || size > 100 ||
@@ -103,5 +123,5 @@ export function validateDesign(value) {
   const cleanPositions = Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, { x, y }]))
   const cleanObjects = objects.map(({ x, y, type, radius, rotation = 0 }) => ({ x, y, type, radius, rotation }))
   return { shape, text: text.trim(), subtitle: subtitle.trim(), year, motif, color, size, thickness, border, hanger, lettering,
-    positions: cleanPositions, objects: cleanObjects, cuffColor: shape === 'stocking' ? cuffColor : 'none' }
+    positions: cleanPositions, objects: cleanObjects, cuffColor: shape === 'stocking' ? cuffColor : 'none', style, accentColor }
 }

@@ -7,7 +7,9 @@ let fontPromise: Promise<ReturnType<typeof opentype.parse>> | undefined
 export default defineEventHandler(async (event) => {
   const { design, style, legacyOutline } = await requirePaidDesign(event)
   const part = getQuery(event).part ?? 'whole'
-  if (part !== 'whole' && (!(part === 'body' || part === 'cuff') || !hasSeparateCuff(design) || legacyOutline)) {
+  const stockingPart = (part === 'body' || part === 'cuff') && hasSeparateCuff(design) && !legacyOutline
+  const raisedPart = (part === 'base' || part === 'accent') && style === 'raised'
+  if (part !== 'whole' && !stockingPart && !raisedPart) {
     throw createError({ statusCode: 404, statusMessage: 'This ornament part is unavailable.' })
   }
   fontPromise ??= useStorage('assets:fonts').getItemRaw('playfair-latin.woff').then((data) => {
@@ -18,6 +20,7 @@ export default defineEventHandler(async (event) => {
     throw error
   })
   const mesh = ornamentMesh(design, await fontPromise, style, part, legacyOutline)
+  if (!mesh.vertices.length) throw createError({ statusCode: 404, statusMessage: 'This ornament part has no geometry.' })
   const slug = design.text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   setHeader(event, 'Content-Type', 'model/stl')

@@ -1,5 +1,5 @@
 <script setup>
-import { borders, colors, defaults, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, validateDesign } from '~~/shared/ornament.mjs'
+import { borders, colors, defaults, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
 import { designAnchors, shapeIcon } from '~~/shared/mesh.mjs'
 
 const route = useRoute()
@@ -7,6 +7,7 @@ const design = reactive({ ...defaults })
 const shapeIcons = Object.fromEntries(shapes.map(shape => [shape.id, shapeIcon(shape.id)]))
 const color = computed(() => colors.find(item => item.id === design.color)?.value || colors[0].value)
 const cuffColor = computed(() => colors.find(item => item.id === design.cuffColor)?.value)
+const accentColor = computed(() => colors.find(item => item.id === design.accentColor)?.value)
 const busy = ref(false)
 const error = ref('')
 const arranging = ref(false)
@@ -56,7 +57,8 @@ function reset() {
 }
 
 function applyPreset(preset) {
-  Object.assign(design, { border: defaults.border, hanger: defaults.hanger, cuffColor: defaults.cuffColor, positions: {}, ...preset.design })
+  Object.assign(design, { style: defaults.style, border: defaults.border, hanger: defaults.hanger,
+    cuffColor: defaults.cuffColor, accentColor: defaults.accentColor, positions: {}, ...preset.design })
   selected.value = ''
 }
 
@@ -145,7 +147,7 @@ async function checkout() {
     <section class="intro" aria-labelledby="studio-title">
       <div class="eyebrow"><span aria-hidden="true">✳</span> THE CHRISTMAS WORKSHOP</div>
       <h1 id="studio-title">Make it <em>merry.</em></h1>
-      <p>Design a Christmas silhouette with cut-out details, then download the STL to 3D print at home.</p>
+      <p>Design an open-frame, raised-detail or stencil ornament, then download the STL to 3D print at home.</p>
     </section>
 
     <section class="preset-strip" aria-label="Design presets">
@@ -169,7 +171,7 @@ async function checkout() {
           <span class="stage-spark spark-three" aria-hidden="true">✧</span>
           <span class="stage-spark spark-four" aria-hidden="true">✦</span>
           <ClientOnly>
-            <OrnamentPreview :design="design" :color="color" :cuff-color="cuffColor" :arranging="arranging" :selected="selected"
+            <OrnamentPreview :design="design" :color="color" :cuff-color="cuffColor" :accent-color="accentColor" :arranging="arranging" :selected="selected"
               :targets="designTargets" @select="selectTarget" @move="editTarget" />
             <template #fallback><div class="viewer"><div class="fallback"><div class="fallback-ornament"><span>{{ design.text }}</span><small>{{ design.year }}</small></div></div></div></template>
           </ClientOnly>
@@ -207,9 +209,19 @@ async function checkout() {
         <form @submit.prevent="checkout">
           <div class="settings-body">
             <fieldset>
+              <legend>Ornament style</legend>
+              <div class="style-options">
+                <label v-for="item in styles" :key="item.id" class="choice style-choice">
+                  <input v-model="design.style" type="radio" name="style" :value="item.id"
+                    @change="item.id !== 'silhouette' && (design.shape = 'round')">
+                  {{ item.name }}<small>{{ item.description }}</small>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset>
               <legend>Shape</legend>
               <div class="shape-options">
-                <label v-for="shape in shapes" :key="shape.id" class="choice shape-choice">
+                <label v-for="shape in shapes.filter(item => design.style === 'silhouette' || item.id === 'round')" :key="shape.id" class="choice shape-choice">
                   <input v-model="design.shape" type="radio" name="shape" :value="shape.id">
                   <span class="shape-icon" :style="{ clipPath: shapeIcons[shape.id] }" aria-hidden="true"></span>
                   {{ shape.name }}
@@ -234,7 +246,7 @@ async function checkout() {
             </fieldset>
 
             <fieldset>
-              <legend>Add cut-out objects <span class="legend-note">· {{ design.objects.length }}/8</span></legend>
+              <legend>Add objects <span class="legend-note">· {{ design.objects.length }}/8</span></legend>
               <div class="add-object">
                 <select v-model="nextObject" aria-label="Object type">
                   <option v-for="item in objectTypes" :key="item.id" :value="item.id">{{ item.name }}</option>
@@ -252,7 +264,8 @@ async function checkout() {
 
             <div class="option-selects">
               <label class="field"><span>Border</span><select v-model="design.border">
-                <option v-for="item in borders" :key="item.id" :value="item.id">{{ item.name }}</option>
+                <option v-for="item in borders.filter(item => item.id !== 'rim' || design.style === 'raised' || design.border === 'rim')" :key="item.id" :value="item.id"
+                  :disabled="item.id === 'rim' && design.style !== 'raised'">{{ item.name }}</option>
               </select></label>
               <label class="field"><span>Hanger</span><select v-model="design.hanger">
                 <option v-for="item in hangers" :key="item.id" :value="item.id">{{ item.name }}</option>
@@ -267,10 +280,16 @@ async function checkout() {
                 </label>
               </div>
             </fieldset>
-            <label v-if="design.shape === 'stocking'" class="field">
+            <label v-if="design.shape === 'stocking' && design.style === 'silhouette'" class="field">
               <span>Stocking cuff colour</span>
               <select v-model="design.cuffColor">
                 <option value="none">Same as body</option>
+                <option v-for="item in colors" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
+            <label v-if="design.style === 'raised'" class="field">
+              <span>Raised detail colour</span>
+              <select v-model="design.accentColor">
                 <option v-for="item in colors" :key="item.id" :value="item.id">{{ item.name }}</option>
               </select>
             </label>

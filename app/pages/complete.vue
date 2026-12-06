@@ -20,6 +20,11 @@ const { data, error, status, refresh } = await useFetch('/api/order?' + query, {
           <a class="secondary" :href="'/api/download?' + query + '&part=body'" download>Download body STL</a>
           <a class="secondary" :href="'/api/download?' + query + '&part=cuff'" download>Download cuff STL</a>
         </div>
+        <div v-if="data.raisedParts" class="part-downloads">
+          <p>For two colours, import the backing and raised details together as one multipart model. With the whole STL, you can also switch filament at the top of the {{ data.baseHeight }} mm backing.</p>
+          <a class="secondary" :href="'/api/download?' + query + '&part=base'" download>Download backing STL</a>
+          <a class="secondary" :href="'/api/download?' + query + '&part=accent'" download>Download raised details STL</a>
+        </div>
         <p class="checkout-note">Keep this page bookmarked to download again in this browser within 30 days.</p>
       </template>
       <template v-else-if="error">

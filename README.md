@@ -4,6 +4,8 @@ A Nuxt 4 editor for designing a Christmas ornament, previewing it in 3D and purc
 
 New ornaments are flat silhouettes with through-cut decorations and stencilled lettering. Small bridges keep the centres of letters and digits attached.
 
+On a round bauble, select **Open frame** for a hollow outline with supported lettering and ornaments, or **Raised details** for a solid backing with a 1.2 mm raised design. A raised-detail purchase includes the whole STL plus aligned backing and detail STLs for filament assignment. Use the **Stencil** style for details cut through a solid backing on any of the 12 outlines.
+
 Choose a preset or start with any of the 12 outlines. Set a border, hanger, preview colour, lettering size and second text line. Use **Arrange** to drag text and cutouts, or select an item and move it with the arrow buttons. Add up to eight extra objects and resize, rotate, duplicate or remove them. The editor clips cutouts inside the ornament edge and keeps material around a punched hanging hole.
 
 ## Run locally

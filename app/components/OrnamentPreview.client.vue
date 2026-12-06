@@ -3,7 +3,7 @@ import opentype from 'opentype.js'
 import { designAnchors, ornamentMesh } from '~~/shared/mesh.mjs'
 import { hasSeparateCuff } from '~~/shared/ornament.mjs'
 
-const props = defineProps({ design: Object, color: String, cuffColor: String, arranging: Boolean, targets: Array, selected: String })
+const props = defineProps({ design: Object, color: String, cuffColor: String, accentColor: String, arranging: Boolean, targets: Array, selected: String })
 const emit = defineEmits(['select', 'move'])
 const canvas = useTemplateRef('ornamentCanvas')
 const ready = ref(false)
@@ -53,7 +53,7 @@ function draw() {
   const cp = props.arranging ? 1 : Math.cos(pitch), sp = props.arranging ? 0 : Math.sin(pitch)
   const scale = pixelsPerUnit()
   const batches = new Map()
-  const colors = [props.color, props.cuffColor].map(color => (color || props.color).slice(1).match(/../g)
+  const colors = [props.color, props.cuffColor, props.accentColor].map(color => (color || props.color).slice(1).match(/../g)
     .map(value => parseInt(value, 16)))
   for (const [{ vertices, layers }, material] of model) {
     function project(offset) {
@@ -75,8 +75,9 @@ function draw() {
       const priority = [1, 1, 0, 3, 2][layer]
       const light = Math.max(0, (-.34*nx + .46*ny + .82*nz) / Math.hypot(nx, ny, nz))
       const shade = Math.round((.52 + .62 * light) * 16)
-      const key = priority * 100 + material * 25 + shade
-      if (!batches.has(key)) batches.set(key, { priority, shade, material, path: new Path2D() })
+      const surface = priority >= 2 ? 2 : material
+      const key = priority * 100 + surface * 25 + shade
+      if (!batches.has(key)) batches.set(key, { priority, shade, material: surface, path: new Path2D() })
       const path = batches.get(key).path
       path.moveTo(width/2+a[0]*scale, (height-24)/2-a[1]*scale)
       path.lineTo(width/2+b[0]*scale, (height-24)/2-b[1]*scale)
@@ -160,7 +161,7 @@ function move(event) {
 }
 
 watch(() => props.design, renderDesign, { deep: true })
-watch(() => [props.color, props.cuffColor, props.arranging, props.selected, props.targets], draw)
+watch(() => [props.color, props.cuffColor, props.accentColor, props.arranging, props.selected, props.targets], draw)
 watch(canvas, async (element) => {
   if (!element || observer) return
   try {

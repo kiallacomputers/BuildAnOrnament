@@ -216,6 +216,57 @@ function borderCuts(points, area, keepClear, style) {
   return cuts
 }
 
+function connectFrame(blank, opening, details, lettering) {
+  const frame = clip.difference(blank, opening)
+  const rails = []
+  for (const group of lettering) {
+    if (!group.length) continue
+    const bottom = Math.min(...group.flat(2).map(([, y]) => y))
+    rails.push(line(-65, bottom + .7, 65, bottom + .7, 2.7))
+  }
+  const structure = clip.intersection(clip.union(frame, ...rails), blank)
+  if (!details.length) return structure
+  const assembled = clip.union(structure, details)
+  const main = assembled.reduce((largest, component) => {
+    const bounds = component[0].map(([x]) => x)
+    const previous = largest[0].map(([x]) => x)
+    return Math.max(...bounds)-Math.min(...bounds) > Math.max(...previous)-Math.min(...previous) ? component : largest
+  }, assembled[0])
+  const connectors = []
+  for (const component of assembled) {
+    if (component === main) continue
+    const points = [], holes = []
+    for (const [i, ring] of component.entries()) {
+      if (i) holes.push(points.length)
+      points.push(...ring.slice(0,-1))
+    }
+    const ids = earcut(points.flat(), holes)
+    let source, largestArea = 0
+    for (let i = 0; i < ids.length; i += 3) {
+      const [a,b,c] = ids.slice(i,i+3).map(id => points[id])
+      const area = Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))
+      if (area <= largestArea) continue
+      largestArea = area
+      source = [(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3]
+    }
+    if (!source) continue
+    let target, distance = Infinity
+    for (const ring of main) for (let i = 0; i < ring.length-1; i++) {
+      const [x,y] = ring[i], [nx,ny] = ring[i+1]
+      const dx = nx-x, dy = ny-y
+      const t = Math.max(0, Math.min(1, ((source[0]-x)*dx+(source[1]-y)*dy)/(dx*dx+dy*dy)))
+      const point = [x+t*dx,y+t*dy]
+      const d = Math.hypot(point[0]-source[0], point[1]-source[1])
+      if (d < distance) { distance = d; target = point }
+    }
+    if (distance > 1e-7 && target) {
+      const end = target.map((value, i) => value + (value-source[i]) * .8 / distance)
+      connectors.push(line(...source, ...end, 1.9))
+    }
+  }
+  return clip.intersection(clip.union(assembled, ...connectors), blank)
+}
+
 function capTriangles(points, holes) {
   // Earcut can omit intermediate vertices on a straight edge. Keep those
   // vertices on both the cap and the wall so the resulting mesh has no seams.
@@ -289,7 +340,7 @@ function stencilCuts(cutouts, width) {
   })
 }
 
-export function ornamentMesh(design, font, style = 'silhouette', part = 'whole', legacyOutline = false) {
+export function ornamentMesh(design, font, style = design.style ?? 'silhouette', part = 'whole', legacyOutline = false) {
   const { shape, text, year, motif, size, thickness } = design
   const points = silhouette(shape, legacyOutline)
   const body = polygon(points)
@@ -313,6 +364,7 @@ export function ornamentMesh(design, font, style = 'silhouette', part = 'whole',
     year: { x: 0, y: yearY }, motif: { x: 0, y: iconY }
   } : designAnchors(design)
   const lettering = (design.lettering ?? 100) / 100
+  const titleSize = design.subtitle?.trim() ? 13 : ['frame', 'raised'].includes(style) ? 22 : 16
   const details = []
   if (motif !== 'none') details.push(decoration(motif, anchors.motif.x, anchors.motif.y,
     hanger === 'hole' && shape === 'heart' ? 5 : radius))
@@ -320,11 +372,12 @@ export function ornamentMesh(design, font, style = 'silhouette', part = 'whole',
     for (const x of [-21,21]) details.push(sparkle(x, 15, 3))
     if (year) for (const x of [-15,15]) details.push(line(x-3,-22,x+3,-22,1.2))
   }
-  details.push(
-    textPolygons(font, text, anchors.text.y, textWidth, (design.subtitle?.trim() ? 13 : 16) * lettering, anchors.text.x),
+  const letteringAreas = [
+    textPolygons(font, text, anchors.text.y, textWidth, titleSize * lettering, anchors.text.x),
     textPolygons(font, design.subtitle, anchors.subtitle.y, textWidth, 9 * lettering, anchors.subtitle.x),
     textPolygons(font, year, anchors.year.y, 25, 9 * lettering, anchors.year.x)
-  )
+  ]
+  details.push(...letteringAreas)
   for (const object of design.objects ?? []) {
     const { type, x, y, radius, rotation = 0 } = object
     const cutout = decoration(type, x, y, radius)
@@ -338,15 +391,23 @@ export function ornamentMesh(design, font, style = 'silhouette', part = 'whole',
   }
   const visible = details.filter(group => group.length)
   const combined = visible.length ? clip.union(...visible) : []
-  const border = borderCuts(points, area, combined, design.border ?? 'none')
+  const border = design.border === 'rim'
+    ? (style === 'raised' ? [clip.difference(area, polygon(points.map(([x,y]) => [x*.86,y*.86])))] : [])
+    : borderCuts(points, area, combined, design.border ?? 'none')
   const detailArea = combined.length || border.length ? clip.intersection(clip.union(combined, ...border), area) : []
-  const relief = style === 'relief' ? detailArea : []
+  const relief = ['relief', 'raised'].includes(style) ? detailArea : []
   const cutouts = style === 'silhouette' ? stencilCuts(detailArea, 1.2 * 100 / size) : []
   let base = cutouts.length ? clip.difference(blank, cutouts) : blank
+  if (style === 'frame') base = connectFrame(blank, area, detailArea, letteringAreas.map(group => group.length ? clip.intersection(group, area) : []))
+  const reliefHeight = style === 'raised' ? 1.2 : .85
+  if (style === 'raised' && part === 'accent') {
+    base = relief
+  }
   if (separateCuff && part !== 'whole') {
     base = clip.intersection(base, part === 'cuff' ? stockingSection(31, 70) : stockingSection(-70, 31))
   }
-  const exposed = relief.length ? clip.difference(base, relief) : base
+  const combinedRelief = part === 'whole' ? relief : []
+  const exposed = combinedRelief.length ? clip.difference(base, combinedRelief) : base
   const scale = size / 100
   const vertices = []
   const layers = []
@@ -376,15 +437,17 @@ export function ornamentMesh(design, font, style = 'silhouette', part = 'whole',
     }
   }
   const baseFaces = faces(base)
-  caps(baseFaces, 0, true)
+  const bottom = part === 'accent' ? thickness : 0
+  const top = part === 'accent' ? thickness + reliefHeight : thickness
+  caps(baseFaces, bottom, true)
   layers.push(vertices.length)
-  caps(exposed === base ? baseFaces : faces(exposed), thickness)
+  caps(exposed === base ? baseFaces : faces(exposed), top)
   layers.push(vertices.length)
-  walls(base, 0, thickness)
+  walls(base, bottom, top)
   layers.push(vertices.length)
-  caps(faces(relief), thickness + .85)
+  caps(faces(combinedRelief), thickness + reliefHeight)
   layers.push(vertices.length)
-  walls(relief, thickness, thickness + .85)
+  walls(combinedRelief, thickness, thickness + reliefHeight)
   layers.push(vertices.length)
   return { vertices, layers }
 }

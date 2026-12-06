@@ -112,6 +112,9 @@ legend, .field > span { font-size: .875rem; font-weight: 680; margin-bottom: 7px
 .choice:hover, .choice:has(:checked) { background: #edf4eb; border-color: #729580; color: #214b36; }
 .choice:has(:checked) { box-shadow: inset 0 0 0 1px #729580; font-weight: 700; }
 .choice:has(:focus-visible), .swatch:has(:focus-visible) { outline: 2px solid #947034; outline-offset: 2px; }
+.style-options { display: grid; gap: 6px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.style-choice { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; padding: 8px; font-weight: 650; }
+.style-choice small { color: var(--muted); font-size: .72rem; font-weight: 400; line-height: 1.22; }
 .shape-choice { flex-direction: column; min-height: 57px; gap: 3px; padding: 4px; }
 .shape-icon { display: block; width: 22px; height: 22px; background: #49735b; }
 .motif-choice { min-height: 35px; gap: 6px; padding: 4px; }
