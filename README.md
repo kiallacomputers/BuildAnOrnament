@@ -21,7 +21,9 @@ Open http://localhost:3000. The editor works immediately. It saves the draft in 
 
 Copy `.env.example` to `.env`. Set `NUXT_STRIPE_SECRET_KEY` to a Stripe test-mode secret key for local testing. Leave `NUXT_SITE_URL=http://localhost:3000` for local use. Restart the dev server after editing the file.
 
-Stripe charges **US$4.99** per file. Change the amount, currency and label together in `shared/ornament.mjs` before accepting payments. Treat this value as fixed once orders exist, since successful downloads also validate the amount and currency.
+Stripe charges **A$4.95 (AUD)** for each custom STL. When changing the price, update the storefront price in `shared/ornament.mjs` and add a new product version in `server/utils/checkout.ts` so existing orders still validate against their original price and currency.
+
+The **Red stocking** preset pairs a cranberry body with a white cuff. Choosing a separate cuff colour includes the whole stocking STL and two aligned part STLs in the same purchase. Import the body and cuff together as one multipart model to assign each part its filament colour. STL files carry geometry, with colours assigned in the slicer.
 
 The checkout redirects back to the store after payment. The server verifies the Stripe session, checks the browser's purchase cookie and regenerates the original design stored in session metadata. Customers can bookmark the completion page and download again from the same browser for 30 days. There is no account or email recovery flow. STL geometry is in millimetres. Preview colours are illustrative because STL does not encode colour.
 

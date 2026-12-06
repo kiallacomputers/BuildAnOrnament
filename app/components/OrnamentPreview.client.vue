@@ -1,8 +1,9 @@
 <script setup>
 import opentype from 'opentype.js'
 import { designAnchors, ornamentMesh } from '~~/shared/mesh.mjs'
+import { hasSeparateCuff } from '~~/shared/ornament.mjs'
 
-const props = defineProps({ design: Object, color: String, arranging: Boolean, targets: Array, selected: String })
+const props = defineProps({ design: Object, color: String, cuffColor: String, arranging: Boolean, targets: Array, selected: String })
 const emit = defineEmits(['select', 'move'])
 const canvas = useTemplateRef('ornamentCanvas')
 const ready = ref(false)
@@ -51,45 +52,45 @@ function draw() {
   const cy = props.arranging ? 1 : Math.cos(yaw), sy = props.arranging ? 0 : Math.sin(yaw)
   const cp = props.arranging ? 1 : Math.cos(pitch), sp = props.arranging ? 0 : Math.sin(pitch)
   const scale = pixelsPerUnit()
-  const [red, green, blue] = props.color.slice(1).match(/../g).map(value => parseInt(value, 16))
-  const colors = [[red, green, blue], [red*.28+183, green*.28+172, blue*.28+140]]
   const batches = new Map()
-  const { vertices, layers } = model
+  const colors = [props.color, props.cuffColor].map(color => (color || props.color).slice(1).match(/../g)
+    .map(value => parseInt(value, 16)))
+  for (const [{ vertices, layers }, material] of model) {
+    function project(offset) {
+      const x = vertices[offset], y = vertices[offset + 1] - 3, z = vertices[offset + 2]
+      const depth = z * cy - x * sy
+      return [x*cy + z*sy, y*cp - depth*sp, y*sp + depth*cp]
+    }
 
-  function project(offset) {
-    const x = vertices[offset], y = vertices[offset + 1] - 3, z = vertices[offset + 2]
-    const depth = z * cy - x * sy
-    return [x*cy + z*sy, y*cp - depth*sp, y*sp + depth*cp]
-  }
-
-  for (let i = 0; i < vertices.length; i += 9) {
-    const [a,b,c] = [project(i), project(i+3), project(i+6)]
-    const u = b.map((value,j) => value - a[j])
-    const v = c.map((value,j) => value - a[j])
-    const nx = u[1]*v[2] - u[2]*v[1]
-    const ny = u[2]*v[0] - u[0]*v[2]
-    const nz = u[0]*v[1] - u[1]*v[0]
-    if (nz <= 0) continue
-    const layer = layers.findIndex(end => i < end)
-    // Fill side walls first, followed by the facing flat surface at each height.
-    const priority = [1, 1, 0, 3, 2][layer]
-    const light = Math.max(0, (-.34*nx + .46*ny + .82*nz) / Math.hypot(nx, ny, nz))
-    const shade = Math.round((.52 + .62 * light) * 16)
-    const key = priority * 100 + shade
-    if (!batches.has(key)) batches.set(key, { priority, shade, path: new Path2D() })
-    const path = batches.get(key).path
-    path.moveTo(width/2+a[0]*scale, (height-24)/2-a[1]*scale)
-    path.lineTo(width/2+b[0]*scale, (height-24)/2-b[1]*scale)
-    path.lineTo(width/2+c[0]*scale, (height-24)/2-c[1]*scale)
-    path.closePath()
-  }
+    for (let i = 0; i < vertices.length; i += 9) {
+      const [a,b,c] = [project(i), project(i+3), project(i+6)]
+      const u = b.map((value,j) => value - a[j])
+      const v = c.map((value,j) => value - a[j])
+      const nx = u[1]*v[2] - u[2]*v[1]
+      const ny = u[2]*v[0] - u[0]*v[2]
+      const nz = u[0]*v[1] - u[1]*v[0]
+      if (nz <= 0) continue
+      const layer = layers.findIndex(end => i < end)
+      // Fill side walls first, followed by the facing flat surface at each height.
+      const priority = [1, 1, 0, 3, 2][layer]
+      const light = Math.max(0, (-.34*nx + .46*ny + .82*nz) / Math.hypot(nx, ny, nz))
+      const shade = Math.round((.52 + .62 * light) * 16)
+      const key = priority * 100 + material * 25 + shade
+      if (!batches.has(key)) batches.set(key, { priority, shade, material, path: new Path2D() })
+      const path = batches.get(key).path
+      path.moveTo(width/2+a[0]*scale, (height-24)/2-a[1]*scale)
+      path.lineTo(width/2+b[0]*scale, (height-24)/2-b[1]*scale)
+      path.lineTo(width/2+c[0]*scale, (height-24)/2-c[1]*scale)
+      path.closePath()
+    }
+    }
 
   if (cy*cp < 0) {
     // From behind, the solid base covers the raised lettering.
     for (const [key, batch] of batches) if (batch.priority > 1) batches.delete(key)
   }
-  for (const { priority, shade, path } of [...batches.values()].sort((a,b) => a.priority-b.priority || a.shade-b.shade)) {
-    context.fillStyle = 'rgb(' + colors[priority >= 2 ? 1 : 0].map(channel => Math.min(255, Math.round(channel * shade / 16))).join(',') + ')'
+  for (const { shade, material, path } of [...batches.values()].sort((a,b) => a.priority-b.priority || a.shade-b.shade)) {
+    context.fillStyle = 'rgb(' + colors[material].map(channel => Math.min(255, Math.round(channel * shade / 16))).join(',') + ')'
     context.fill(path)
   }
   if (props.arranging) for (const target of props.targets) {
@@ -118,7 +119,9 @@ function handleCenter(target) {
 function renderDesign() {
   if (!font) return
   const design = { ...props.design, text: props.design.text.trim(), year: props.design.year.replace(/\D/g, '') }
-  model = ornamentMesh(design, font)
+  model = hasSeparateCuff(design)
+    ? [[ornamentMesh(design, font, 'silhouette', 'body'), 0], [ornamentMesh(design, font, 'silhouette', 'cuff'), 1]]
+    : [[ornamentMesh(design, font), 0]]
   draw()
 }
 
@@ -157,7 +160,7 @@ function move(event) {
 }
 
 watch(() => props.design, renderDesign, { deep: true })
-watch(() => [props.color, props.arranging, props.selected, props.targets], draw)
+watch(() => [props.color, props.cuffColor, props.arranging, props.selected, props.targets], draw)
 watch(canvas, async (element) => {
   if (!element || observer) return
   try {

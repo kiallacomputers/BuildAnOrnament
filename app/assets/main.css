@@ -124,6 +124,10 @@ select:focus-visible { outline: 2px solid #947034; outline-offset: 3px; }
 .add-object, .option-selects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .object-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .object-list button { min-height: 29px; padding: 4px 7px; }
+.object-chip { display: flex; }
+.object-chip button:first-child { border-radius: 7px 0 0 7px; }
+.object-chip .delete-object { border-left: 0; border-radius: 0 7px 7px 0; padding-inline: 9px; }
+.object-chip .delete-object:hover { background: #fbedeb; color: #882e35; }
 .swatches { display: flex; flex-wrap: wrap; gap: 9px; }
 .swatch { display: block; position: relative; width: 33px; height: 33px; border-radius: 50%; border: 3px solid var(--white); background: var(--swatch); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .swatch:hover, .swatch:has(:checked) { box-shadow: 0 0 0 1.5px #3b644e; }
@@ -154,6 +158,9 @@ select:focus-visible { outline: 2px solid #947034; outline-offset: 3px; }
 .complete-card { text-align: center; padding: 36px; max-width: 620px; margin: auto; }
 .complete-card h1 { margin: 12px 0; font-size: clamp(2rem, 6vw, 4rem); }
 .complete-card .primary { width: min(100%, 260px); margin: 22px auto 0; }
+.part-downloads { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 16px 0; }
+.part-downloads p { flex-basis: 100%; color: var(--muted); font-size: .875rem; }
+.part-downloads a { display: inline-grid; place-items: center; }
 .complete-card > p { line-height: 1.5; }
 .return-link { display: inline-block; margin-top: 20px; color: var(--pine); font-weight: 650; }
 @media (max-width: 830px) {

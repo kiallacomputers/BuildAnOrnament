@@ -51,18 +51,19 @@ export const colors = [
   { id: 'frost', name: 'Frost', value: '#89a5c1' },
   { id: 'honey', name: 'Honey', value: '#c19649' },
   { id: 'cream', name: 'Cream', value: '#e0cfac' },
+  { id: 'white', name: 'White', value: '#f9faf6' },
   { id: 'plum', name: 'Plum', value: '#896488' },
   { id: 'sage', name: 'Sage', value: '#829575' },
   { id: 'slate', name: 'Slate', value: '#676c75' },
   { id: 'copper', name: 'Copper', value: '#c97c56' }
 ]
 
-export const price = { amount: 499, currency: 'usd', label: '$4.99 USD' }
+export const price = { amount: 495, currency: 'aud', label: 'A$4.95' }
 
 export const defaults = {
   shape: 'round', text: 'The Wilsons', subtitle: '', year: '2026', motif: 'snowflake',
   color: 'pine', size: 80, thickness: 3, border: 'none', hanger: 'loop', lettering: 100,
-  positions: {}, objects: []
+  positions: {}, objects: [], cuffColor: 'none'
 }
 
 export const presets = [
@@ -70,8 +71,13 @@ export const presets = [
   { name: 'Starry night', icon: '✦', design: { shape: 'star', motif: 'moon', color: 'frost' } },
   { name: 'Gift tag', icon: '◇', design: { shape: 'tag', motif: 'stars', border: 'stitched', hanger: 'hole', color: 'honey' } },
   { name: 'Winter woods', icon: '▲', design: { shape: 'tree', motif: 'fir', color: 'sage', hanger: 'hole' } },
-  { name: 'Keepsake heart', icon: '♥', design: { shape: 'heart', motif: 'hearts', color: 'cranberry', border: 'dots' } }
+  { name: 'Keepsake heart', icon: '♥', design: { shape: 'heart', motif: 'hearts', color: 'cranberry', border: 'dots' } },
+  { name: 'Red stocking', icon: '✦', design: { shape: 'stocking', motif: 'snowflake', color: 'cranberry', cuffColor: 'white', hanger: 'hole' } }
 ]
+
+export function hasSeparateCuff(design) {
+  return design.shape === 'stocking' && colors.some(color => color.id === design.cuffColor)
+}
 
 const validText = text => typeof text === 'string' && /^[a-zA-Z0-9À-ÖØ-öø-ÿ .,'’&!\-]{0,20}$/u.test(text)
 const validPoint = point => point && ['x', 'y'].every(axis =>
@@ -80,9 +86,10 @@ const validPoint = point => point && ['x', 'y'].every(axis =>
 export function validateDesign(value) {
   if (!value || typeof value !== 'object') return null
   const { shape, text, subtitle = '', year, motif, color, size, thickness,
-    border = 'none', hanger = 'loop', lettering = 100, positions = {}, objects = [] } = value
+    border = 'none', hanger = 'loop', lettering = 100, positions = {}, objects = [], cuffColor = 'none' } = value
   if (![ [shapes, shape], [motifs, motif], [colors, color], [borders, border], [hangers, hanger] ]
     .every(([options, selected]) => options.some(item => item.id === selected))) return null
+  if (cuffColor !== 'none' && !colors.some(item => item.id === cuffColor)) return null
   if (!validText(text) || !validText(subtitle) || typeof year !== 'string' || !/^\d{0,4}$/.test(year)) return null
   if (!Number.isInteger(size) || size < 60 || size > 100 ||
       !Number.isInteger(thickness) || thickness < 2 || thickness > 5 ||
@@ -96,5 +103,5 @@ export function validateDesign(value) {
   const cleanPositions = Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, { x, y }]))
   const cleanObjects = objects.map(({ x, y, type, radius, rotation = 0 }) => ({ x, y, type, radius, rotation }))
   return { shape, text: text.trim(), subtitle: subtitle.trim(), year, motif, color, size, thickness, border, hanger, lettering,
-    positions: cleanPositions, objects: cleanObjects }
+    positions: cleanPositions, objects: cleanObjects, cuffColor: shape === 'stocking' ? cuffColor : 'none' }
 }

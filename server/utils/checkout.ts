@@ -4,6 +4,13 @@ import { price, validateDesign } from '~~/shared/ornament.mjs'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const cookieName = (id: string) => 'ornament_' + id
+const currentProduct = 'evergreen-ornament-v3'
+const originalPrice = { amount: 499, currency: 'usd' }
+const products = new Map([
+  ['evergreen-ornament-v1', originalPrice],
+  ['evergreen-ornament-v2', originalPrice],
+  [currentProduct, price]
+])
 
 interface CheckoutSession {
   id: string
@@ -27,6 +34,7 @@ async function stripe(event: H3Event, path: string, body?: URLSearchParams) {
       body: body?.toString(),
       headers: {
         Authorization: 'Bearer ' + stripeSecretKey,
+        'Stripe-Version': '2024-11-20.acacia',
         ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {})
       },
       retry: 0,
@@ -48,6 +56,7 @@ export async function startCheckout(event: H3Event, design: NonNullable<ReturnTy
   const { positions, objects, ...mainDesign } = design
   const form = new URLSearchParams({
     mode: 'payment',
+    'adaptive_pricing[enabled]': 'false',
     'payment_method_types[0]': 'card',
     success_url: origin + '/complete?session_id={CHECKOUT_SESSION_ID}',
     cancel_url: origin + '/?checkout=cancelled',
@@ -55,7 +64,7 @@ export async function startCheckout(event: H3Event, design: NonNullable<ReturnTy
     'line_items[0][price_data][currency]': price.currency,
     'line_items[0][price_data][unit_amount]': String(price.amount),
     'line_items[0][price_data][product_data][name]': 'Custom Christmas ornament STL',
-    'metadata[product]': 'evergreen-ornament-v2',
+    'metadata[product]': currentProduct,
     'metadata[design]': JSON.stringify(mainDesign),
     'metadata[positions]': JSON.stringify(positions),
     'metadata[objects]': JSON.stringify(objects),
@@ -83,13 +92,14 @@ export async function requirePaidDesign(event: H3Event) {
   const session = await stripe(event, '/' + id)
   const metadata = session.metadata
   const boundKey = metadata?.download_key
-  if (!metadata || !['evergreen-ornament-v1', 'evergreen-ornament-v2'].includes(metadata.product) || !boundKey ||
+  const orderPrice = metadata && products.get(metadata.product)
+  if (!metadata || !orderPrice || !boundKey ||
       !/^[a-f0-9]{64}$/.test(boundKey) ||
       !timingSafeEqual(Buffer.from(boundKey, 'hex'), Buffer.from(hash(token), 'hex'))) {
     throw createError({ statusCode: 403, statusMessage: 'This checkout is unavailable.' })
   }
   if (session.mode !== 'payment' || session.status !== 'complete' || session.payment_status !== 'paid' ||
-      session.amount_total !== price.amount || session.currency !== price.currency) {
+      session.amount_total !== orderPrice.amount || session.currency !== orderPrice.currency) {
     throw createError({ statusCode: 402, statusMessage: 'Payment has not been confirmed.' })
   }
   const saved = JSON.parse(metadata.design ?? 'null')
@@ -98,5 +108,5 @@ export async function requirePaidDesign(event: H3Event) {
   const design = validateDesign(saved)
   if (!design) throw createError({ statusCode: 404, statusMessage: 'The ornament design could not be found.' })
   const style = metadata.product === 'evergreen-ornament-v1' ? 'relief' : 'silhouette'
-  return { design, style }
+  return { design, style, legacyOutline: metadata.product !== currentProduct }
 }

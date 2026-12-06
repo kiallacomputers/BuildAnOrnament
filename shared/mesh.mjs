@@ -1,5 +1,6 @@
 import clip from 'polygon-clipping'
 import earcut from 'earcut'
+import { hasSeparateCuff } from './ornament.mjs'
 
 const closed = points => [...points, points[0]]
 const polygon = points => [closed(points.map(point => point.map(value => Math.round(value * 1e6) / 1e6)))]
@@ -8,7 +9,7 @@ const ellipse = (x, y, rx, ry = rx, n = 72) => Array.from({ length: n }, (_, i) 
   return [x + rx * Math.cos(angle), y + ry * Math.sin(angle)]
 })
 
-function silhouette(shape) {
+function silhouette(shape, legacy = false) {
   if (shape === 'round') return ellipse(0, -3, 50, 48)
   if (shape === 'star') return Array.from({ length: 10 }, (_, i) => {
     const angle = Math.PI / 2 + i * Math.PI / 5
@@ -31,7 +32,20 @@ function silhouette(shape) {
     hexagon: [[-27,47],[27,47],[50,0],[27,-47],[-27,-47],[-50,0]]
   }
   if (outlines[shape]) {
-    const points = outlines[shape]
+    const refined = {
+      bell: [[-8,51],[-8,45],[-23,44],[-34,35],[-40,20],[-41,-8],[-44,-23],[-50,-33],[-50,-43],[-43,-46],[-11,-46],[-9,-52],[0,-55],[9,-52],[11,-46],[43,-46],[50,-43],[50,-33],[44,-23],[41,-8],[40,20],[34,35],[23,44],[8,45],[8,51]],
+      snowman: [[-16,52],[16,52],[16,38],[26,38],[26,33],[20,32],[25,25],[28,16],[24,8],[20,4],[37,-4],[48,-17],[51,-31],[45,-43],[32,-51],[13,-55],[-13,-55],[-32,-51],[-45,-43],[-51,-31],[-48,-17],[-37,-4],[-20,4],[-24,8],[-28,16],[-25,25],[-20,32],[-26,33],[-26,38],[-16,38]],
+      stocking: [[-47,51],[32,51],[32,30],[25,30],[24,14],[21,0],[23,-9],[35,-11],[47,-16],[53,-26],[52,-38],[45,-46],[33,-50],[17,-48],[1,-43],[-17,-36],[-31,-30],[-39,-23],[-43,-15],[-42,3],[-41,30],[-47,30]]
+    }
+    let points = (!legacy && refined[shape]) || outlines[shape]
+    if (!legacy && ['bell', 'snowman', 'stocking', 'drop'].includes(shape)) {
+      for (let pass = 0; pass < 2; pass++) {
+        points = points.flatMap((point, i) => {
+          const next = points[(i+1)%points.length]
+          return [.22, .78].map(t => point.map((value, axis) => value + (next[axis]-value)*t))
+        })
+      }
+    }
     const min = Math.min(...points.map(([x]) => x)), max = Math.max(...points.map(([x]) => x))
     return points.map(([x, y]) => [(x - (min + max) / 2) * 100 / (max - min), y])
   }
@@ -275,20 +289,23 @@ function stencilCuts(cutouts, width) {
   })
 }
 
-export function ornamentMesh(design, font, style = 'silhouette') {
+export function ornamentMesh(design, font, style = 'silhouette', part = 'whole', legacyOutline = false) {
   const { shape, text, year, motif, size, thickness } = design
-  const points = silhouette(shape)
+  const points = silhouette(shape, legacyOutline)
   const body = polygon(points)
   const [iconY, titleY, yearY, textWidth, radius, holeY, neck] = layouts[shape]
   const collar = polygon([[-8, neck], [8, neck], [8, 51], [-8, 51]])
   const loop = polygon(ellipse(0, 52, 8, 8, 40))
   const hole = polygon(ellipse(0, 53, 4.2, 4.2, 32))
   const hanger = design.hanger ?? 'loop'
+  const separateCuff = style === 'silhouette' && hasSeparateCuff(design)
+  const stockingSection = (low, high) => polygon([[-70,low],[70,low],[70,high],[-70,high]])
   const punch = polygon(ellipse(0, holeY, 3.6, 3.6, 32))
   const blank = hanger === 'loop' ? clip.difference(clip.union(body, collar, loop), hole) :
     hanger === 'hole' ? clip.difference(body, punch) : clip.union(body)
-  let area = interior(shape, points, body)
+  let area = interior(legacyOutline ? shape + '-original' : shape, points, body)
   if (hanger === 'hole') area = clip.difference(area, polygon(ellipse(0, holeY, 7, 7, 32)))
+  if (separateCuff) area = clip.intersection(area, stockingSection(-70, 28))
   if (style === 'relief') area = polygon(points.map(([x,y]) => [x*.94, y*.94]))
 
   const anchors = style === 'relief' ? {
@@ -325,7 +342,10 @@ export function ornamentMesh(design, font, style = 'silhouette') {
   const detailArea = combined.length || border.length ? clip.intersection(clip.union(combined, ...border), area) : []
   const relief = style === 'relief' ? detailArea : []
   const cutouts = style === 'silhouette' ? stencilCuts(detailArea, 1.2 * 100 / size) : []
-  const base = cutouts.length ? clip.difference(blank, cutouts) : blank
+  let base = cutouts.length ? clip.difference(blank, cutouts) : blank
+  if (separateCuff && part !== 'whole') {
+    base = clip.intersection(base, part === 'cuff' ? stockingSection(31, 70) : stockingSection(-70, 31))
+  }
   const exposed = relief.length ? clip.difference(base, relief) : base
   const scale = size / 100
   const vertices = []

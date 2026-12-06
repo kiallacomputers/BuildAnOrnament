@@ -15,6 +15,11 @@ const { data, error, status, refresh } = await useFetch('/api/order?' + query, {
         <h1>Ready to <em>print.</em></h1>
         <p>Your payment is confirmed. Download the STL for <strong>{{ data.name }}</strong>.</p>
         <a class="primary" :href="'/api/download?' + query" download>Download STL</a>
+        <div v-if="data.separateCuff" class="part-downloads">
+          <p>For a two-colour print, import both parts together as one multipart model in your slicer and assign a filament to each.</p>
+          <a class="secondary" :href="'/api/download?' + query + '&part=body'" download>Download body STL</a>
+          <a class="secondary" :href="'/api/download?' + query + '&part=cuff'" download>Download cuff STL</a>
+        </div>
         <p class="checkout-note">Keep this page bookmarked to download again in this browser within 30 days.</p>
       </template>
       <template v-else-if="error">

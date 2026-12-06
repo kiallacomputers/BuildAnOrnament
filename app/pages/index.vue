@@ -1,11 +1,12 @@
 <script setup>
-import { borders, colors, defaults, hangers, motifs, objectTypes, presets, price, shapes, validateDesign } from '~~/shared/ornament.mjs'
+import { borders, colors, defaults, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, validateDesign } from '~~/shared/ornament.mjs'
 import { designAnchors, shapeIcon } from '~~/shared/mesh.mjs'
 
 const route = useRoute()
 const design = reactive({ ...defaults })
 const shapeIcons = Object.fromEntries(shapes.map(shape => [shape.id, shapeIcon(shape.id)]))
 const color = computed(() => colors.find(item => item.id === design.color)?.value || colors[0].value)
+const cuffColor = computed(() => colors.find(item => item.id === design.cuffColor)?.value)
 const busy = ref(false)
 const error = ref('')
 const arranging = ref(false)
@@ -55,7 +56,7 @@ function reset() {
 }
 
 function applyPreset(preset) {
-  Object.assign(design, { border: defaults.border, hanger: defaults.hanger, positions: {}, ...preset.design })
+  Object.assign(design, { border: defaults.border, hanger: defaults.hanger, cuffColor: defaults.cuffColor, positions: {}, ...preset.design })
   selected.value = ''
 }
 
@@ -106,9 +107,17 @@ function duplicateObject() {
   selectTarget('object-' + index)
 }
 
-function removeObject() {
-  design.objects = design.objects.filter((_, i) => selected.value !== 'object-' + i)
-  selected.value = designTargets.value[0]?.id || ''
+function removeObject(id) {
+  const index = design.objects.findIndex((_, i) => id === 'object-' + i)
+  if (index < 0) return
+  const activeIndex = design.objects.findIndex((_, i) => selected.value === 'object-' + i)
+  design.objects = design.objects.filter((_, i) => i !== index)
+  if (selected.value === id) {
+    const nextIndex = Math.min(index, design.objects.length - 1)
+    selected.value = nextIndex >= 0 ? 'object-' + nextIndex : designTargets.value[0]?.id || ''
+  } else if (activeIndex > index) {
+    selected.value = 'object-' + (activeIndex - 1)
+  }
 }
 
 async function checkout() {
@@ -160,7 +169,7 @@ async function checkout() {
           <span class="stage-spark spark-three" aria-hidden="true">✧</span>
           <span class="stage-spark spark-four" aria-hidden="true">✦</span>
           <ClientOnly>
-            <OrnamentPreview :design="design" :color="color" :arranging="arranging" :selected="selected"
+            <OrnamentPreview :design="design" :color="color" :cuff-color="cuffColor" :arranging="arranging" :selected="selected"
               :targets="designTargets" @select="selectTarget" @move="editTarget" />
             <template #fallback><div class="viewer"><div class="fallback"><div class="fallback-ornament"><span>{{ design.text }}</span><small>{{ design.year }}</small></div></div></div></template>
           </ClientOnly>
@@ -186,7 +195,7 @@ async function checkout() {
           <button v-if="currentTarget?.radius" class="secondary" type="button"
             @click="updateObject({ rotation: ((currentTarget.rotation || 0) + 45) % 360 })">Rotate 45°</button>
           <button v-if="currentTarget?.radius" class="secondary" type="button" :disabled="design.objects.length >= 8" @click="duplicateObject">Duplicate</button>
-          <button v-if="currentTarget?.radius" class="delete-object" type="button" @click="removeObject">Remove</button>
+          <button v-if="currentTarget?.radius" class="delete-object" type="button" @click="removeObject(selected)">Delete object</button>
         </div>
       </section>
 
@@ -233,8 +242,11 @@ async function checkout() {
                 <button type="button" class="secondary" :disabled="design.objects.length >= 8" @click="addObject">Add object</button>
               </div>
               <div v-if="design.objects.length" class="object-list">
-                <button v-for="item in designTargets.filter(target => target.radius)" :key="item.id" type="button"
-                  :aria-pressed="selected === item.id && arranging" @click="selectTarget(item.id)">{{ item.name }}</button>
+                <div v-for="item in designTargets.filter(target => target.radius)" :key="item.id" class="object-chip">
+                  <button type="button" :aria-pressed="selected === item.id && arranging" @click="selectTarget(item.id)">{{ item.name }}</button>
+                  <button type="button" class="delete-object" :aria-label="'Delete ' + item.name"
+                    :title="'Delete ' + item.name" @click="removeObject(item.id)">×</button>
+                </div>
               </div>
             </fieldset>
 
@@ -248,13 +260,20 @@ async function checkout() {
             </div>
 
             <fieldset>
-              <legend>Preview colour <span class="legend-note">· {{ colors.find(item => item.id === design.color)?.name }}</span></legend>
+              <legend>{{ design.shape === 'stocking' ? 'Stocking body colour' : 'Preview colour' }} <span class="legend-note">· {{ colors.find(item => item.id === design.color)?.name }}</span></legend>
               <div class="swatches">
                 <label v-for="item in colors" :key="item.id" :title="item.name" class="swatch" :style="{ '--swatch': item.value }">
                   <input v-model="design.color" type="radio" name="color" :value="item.id" :aria-label="item.name">
                 </label>
               </div>
             </fieldset>
+            <label v-if="design.shape === 'stocking'" class="field">
+              <span>Stocking cuff colour</span>
+              <select v-model="design.cuffColor">
+                <option value="none">Same as body</option>
+                <option v-for="item in colors" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
 
             <div class="ranges">
               <label class="field"><span>Width <output>{{ design.size }} mm</output></span><input v-model.number="design.size" aria-label="Width" type="range" min="60" max="100" :aria-valuetext="design.size + ' millimetres'"></label>
@@ -264,7 +283,7 @@ async function checkout() {
           </div>
 
           <div class="purchase">
-            <div class="price-row"><div><strong>Digital STL file</strong><small>One-time payment</small></div><strong class="price">{{ price.label }}</strong></div>
+            <div class="price-row"><div><strong>Digital STL download</strong><small>{{ hasSeparateCuff(design) ? 'Whole stocking and two aligned part files' : 'One-time payment per design' }}</small></div><strong class="price">{{ price.label }}</strong></div>
             <p v-if="cancelled" class="notice" role="status">Checkout cancelled. Your design is still here.</p>
             <p v-if="error" class="notice error" role="alert">{{ error }}</p>
             <button type="submit" class="primary" :disabled="busy"><span aria-hidden="true">⇩</span>{{ busy ? 'Opening checkout…' : 'Pay & download STL' }}</button>
