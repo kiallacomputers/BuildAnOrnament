@@ -39,7 +39,10 @@ export const styles = [
 ]
 export const frameFonts = [
   { id: 'lobster', name: 'Lobster' },
-  { id: 'pacifico', name: 'Pacifico' }
+  { id: 'pacifico', name: 'Pacifico' },
+  { id: 'oleo-script', name: 'Oleo Script Bold' },
+  { id: 'dancing-script', name: 'Dancing Script Bold' },
+  { id: 'leckerli-one', name: 'Leckerli One' }
 ]
 
 export function ornamentFont(design, style = design.style) {

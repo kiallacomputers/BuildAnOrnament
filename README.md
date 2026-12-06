@@ -6,7 +6,7 @@ New ornaments are flat silhouettes with through-cut decorations and stencilled l
 
 On a round bauble, select **Open frame** for a hollow outline with supported lettering and ornaments, or **Raised details** for a solid backing with a 1.2 mm raised design. A raised-detail purchase includes the whole STL plus aligned backing and detail STLs for filament assignment. Use the **Stencil** style for details cut through a solid backing on any of the 12 outlines.
 
-Open-frame lettering uses Lobster or Pacifico and fits the word across the rim. Small joins connect any remaining loose parts. Decorations snap to the rim as you move them. Both script fonts are bundled under the SIL Open Font License in `public/fonts`.
+Open-frame lettering fits the word across the rim. Choose Lobster, Pacifico, Oleo Script Bold, Dancing Script Bold or Leckerli One. Small joins connect any remaining loose parts. Decorations snap to the rim as you move them. The script fonts are bundled under the SIL Open Font License in `public/fonts`.
 
 Choose a preset or start with any of the 12 outlines. Set a border, hanger, preview colour, lettering size and second text line. Use **Arrange** to drag text and cutouts, or select an item and move it with the arrow buttons. Add up to eight extra objects and resize, rotate, duplicate or remove them. The editor clips cutouts inside the ornament edge and keeps material around a punched hanging hole.
 
