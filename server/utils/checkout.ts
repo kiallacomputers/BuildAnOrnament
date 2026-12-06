@@ -4,7 +4,7 @@ import { price, validateDesign } from '~~/shared/ornament.mjs'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const cookieName = (id: string) => 'ornament_' + id
-const currentProduct = 'evergreen-ornament-v6'
+const currentProduct = 'evergreen-ornament-v7'
 const originalPrice = { amount: 499, currency: 'usd' }
 const products = new Map([
   ['evergreen-ornament-v1', originalPrice],
@@ -12,6 +12,7 @@ const products = new Map([
   ['evergreen-ornament-v3', price],
   ['evergreen-ornament-v4', price],
   ['evergreen-ornament-v5', price],
+  ['evergreen-ornament-v6', price],
   [currentProduct, price]
 ])
 
@@ -136,9 +137,11 @@ export async function requirePaidDesign(event: H3Event) {
   if (saved && metadata.objects) saved.objects = JSON.parse(metadata.objects)
   const design = validateDesign(saved)
   if (!design) throw createError({ statusCode: 404, statusMessage: 'The ornament design could not be found.' })
-  const style = metadata.product === 'evergreen-ornament-v1' ? 'relief' :
-    metadata.product === 'evergreen-ornament-v4' && design.style === 'frame' ? 'frame-rails' : design.style
+  let style = design.style
+  if (metadata.product === 'evergreen-ornament-v1') style = 'relief'
+  if (style === 'frame' && metadata.product === 'evergreen-ornament-v4') style = 'frame-rails'
+  if (style === 'frame' && ['evergreen-ornament-v5', 'evergreen-ornament-v6'].includes(metadata.product)) style = 'frame-docked'
   return { design, style,
     legacyOutline: metadata.product === 'evergreen-ornament-v1' || metadata.product === 'evergreen-ornament-v2',
-    legacyRoundLoop: metadata.product !== currentProduct }
+    legacyRoundLoop: metadata.product !== currentProduct && metadata.product !== 'evergreen-ornament-v6' }
 }

@@ -66,7 +66,9 @@ export const frameFontGroups = {
 const frameFonts = Object.values(frameFontGroups).flat()
 
 export function ornamentFont(design, style = design.style) {
-  return style === 'frame' ? (design.frameFont || 'lobster') + '-latin.woff' : 'playfair-latin.woff'
+  return style === 'frame' || style === 'frame-docked'
+    ? (design.frameFont || 'lobster') + '-latin.woff'
+    : 'playfair-latin.woff'
 }
 
 export const borders = [

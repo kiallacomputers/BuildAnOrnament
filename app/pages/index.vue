@@ -1,6 +1,6 @@
 <script setup>
 import { borders, colors, defaults, frameFontGroups, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
-import { designAnchors, openFrameDock, shapeIcon } from '~~/shared/mesh.mjs'
+import { designAnchors, shapeIcon } from '~~/shared/mesh.mjs'
 
 const route = useRoute()
 const design = reactive({ ...defaults })
@@ -21,22 +21,18 @@ const designTargets = computed(() => {
     { id: 'year', name: 'Year', enabled: design.year },
     { id: 'motif', name: 'Main decoration', enabled: design.motif !== 'none' }
   ]
-  const dock = (type, point, radius, rotation) => {
-    if (design.style !== 'frame') return point
-    const { x, y } = openFrameDock(type, point.x, point.y, radius, rotation, design.hanger)
-    return { x, y }
-  }
-  const main = fields.filter(item => item.enabled).map(item => ({
-    ...item, ...(item.id === 'motif' ? dock(design.motif, anchors.motif, 11) : anchors[item.id])
-  }))
+  const main = fields.filter(item => item.enabled).map(item => ({ ...item, ...anchors[item.id] }))
   return main.concat(design.objects.map((item, i) => ({
-    ...item, ...dock(item.type, item, item.radius, item.rotation), id: 'object-' + i,
+    ...item, id: 'object-' + i,
     name: objectTypes.find(type => type.id === item.type)?.name + ' ' + (i + 1)
   })))
 })
 const currentTarget = computed(() => designTargets.value.find(item => item.id === selected.value))
 watch(designTargets, (items) => {
   if (arranging.value && !items.some(item => item.id === selected.value)) selected.value = items[0]?.id || ''
+})
+watch(() => [design.style, design.hanger], () => {
+  if (design.style === 'frame' && design.hanger === 'hole') design.hanger = 'loop'
 })
 const cancelled = ref(route.query.checkout === 'cancelled')
 let canSave = false
@@ -90,8 +86,15 @@ function addObject() {
 
 function editTarget(id, x, y) {
   const limit = value => Math.max(-48, Math.min(48, Math.round(value)))
-  const point = { x: limit(x), y: limit(y) }
   const target = designTargets.value.find(item => item.id === id)
+  const isDecoration = id === 'motif' || id.startsWith('object-')
+  if (design.shape === 'round' && isDecoration) {
+    const distance = Math.max(1, Math.hypot(x / 46, (y + 3) / 44))
+    x /= distance
+    y = (y + 3) / distance - 3
+  }
+  if (design.style === 'frame' && !isDecoration) y = Math.max(-34, Math.min(32, y))
+  const point = { x: limit(x), y: limit(y) }
   if (!target || (target.x === point.x && target.y === point.y)) return
   if (id.startsWith('object-')) {
     design.objects = design.objects.map((item, i) => id === 'object-' + i ? { ...item, ...point } : item)
@@ -170,7 +173,7 @@ async function checkout() {
     <div class="studio-grid">
       <section class="preview-card" aria-labelledby="preview-title">
         <div class="panel-header">
-          <div><h2 id="preview-title">Your ornament</h2><p>{{ arranging ? (design.style === 'frame' ? 'Slide decorations around the rim or move the lettering' : 'Move text and decorations') : 'Drag to rotate the 3D model' }}</p></div>
+          <div><h2 id="preview-title">Your ornament</h2><p>{{ arranging ? 'Drag to move lettering and decorations' : 'Drag to rotate the 3D model' }}</p></div>
           <button class="arrange-button" type="button" :aria-pressed="arranging" @click="toggleArrange">{{ arranging ? 'Done arranging' : 'Arrange' }}</button>
         </div>
         <div class="stage">
@@ -284,7 +287,7 @@ async function checkout() {
                   :disabled="item.id === 'rim' && design.style !== 'raised'">{{ item.name }}</option>
               </select></label>
               <label class="field"><span>Hanger</span><select v-model="design.hanger">
-                <option v-for="item in hangers" :key="item.id" :value="item.id">{{ item.name }}</option>
+                <option v-for="item in hangers.filter(option => design.style !== 'frame' || option.id !== 'hole')" :key="item.id" :value="item.id">{{ item.name }}</option>
               </select></label>
             </div>
 

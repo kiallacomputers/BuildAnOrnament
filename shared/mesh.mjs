@@ -336,6 +336,19 @@ function mapPoints(group, transform) {
   return group.map(part => part.map(ring => ring.map(point => transform(...point).map(snap))))
 }
 
+function removeTinyEdges(polygons) {
+  // Intersecting the fitted lettering with the rim can leave sub-micron edges.
+  const near = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]) < .00003
+  return polygons.map(part => part.map(ring => {
+    const points = [ring[0]]
+    for (const point of ring.slice(1,-1)) {
+      if (!near(point, points.at(-1))) points.push(point)
+    }
+    if (near(points[0], points.at(-1))) points.pop()
+    return points.length >= 3 ? closed(points) : []
+  }).filter(ring => ring.length)).filter(part => part.length)
+}
+
 function frameText(group, text, x, y) {
   if (!group.length) return group
   const coordinates = group.flat(2).map(([px]) => px)
@@ -352,7 +365,26 @@ function frameText(group, text, x, y) {
   return mapPoints(group, (px,py) => [midpoint+(px-center)*fittedWidth/(max-min),py])
 }
 
-export function openFrameDock(type, x, y, radius, rotation = 0, hanger = 'loop') {
+function fitFrameText(group, text, x, y) {
+  if (!group.length) return group
+  const points = group.flat(2)
+  const left = points.reduce((best, point) => point[0] < best[0] ? point : best)
+  const right = points.reduce((best, point) => point[0] > best[0] ? point : best)
+  const rise = Math.sqrt(1 - ((y+3)/48)**2)
+  const fitHeight = py => y + (py-y) * rise
+  if (text.replace(/\s/g, '').length < 3) {
+    return frameText(mapPoints(group, (px,py) => [px,fitHeight(py)]), text, x, y)
+  }
+  const edge = py => 47.7 * Math.sqrt(1 - Math.min(.97, ((fitHeight(py)+3)/47.5)**2))
+  const start = -edge(left[1]), end = edge(right[1])
+  const bias = Math.max(-.19, Math.min(.19, x / 180))
+  return mapPoints(group, (px, py) => {
+    const t = (px-left[0])/(right[0]-left[0])
+    return [start + (end-start) * (t + 4*bias*t*(1-t)), fitHeight(py)]
+  })
+}
+
+function openFrameDock(type, x, y, radius, rotation = 0, hanger = 'loop') {
   if (hanger === 'hole' && y > 20 && Math.abs(x) < 12) x = Math.sign(x || 1) * 14
   const dy = y + 3
   const magnitude = Math.hypot(x,dy) || 1
@@ -453,7 +485,7 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
   const collar = polygon([[-8, neck], [8, neck], [8, 51], [-8, 51]])
   const loop = polygon(ellipse(0, 52, 8, 8, 40))
   const hole = polygon(ellipse(0, 53, 4.2, 4.2, 32))
-  const hanger = design.hanger ?? 'loop'
+  const hanger = style === 'frame' && design.hanger === 'hole' ? 'loop' : design.hanger ?? 'loop'
   const separateCuff = style === 'silhouette' && hasSeparateCuff(design)
   const stockingSection = (low, high) => polygon([[-70,low],[70,low],[70,high],[-70,high]])
   const punch = polygon(ellipse(0, holeY, 3.6, 3.6, 32))
@@ -473,12 +505,13 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
     year: { x: 0, y: yearY }, motif: { x: 0, y: iconY }
   } : designAnchors(style === 'frame-rails' ? { ...design, style } : design)
   const lettering = (design.lettering ?? 100) / 100
-  const titleSize = design.subtitle?.trim() ? 13 : ['frame', 'frame-rails', 'raised'].includes(style) ? 22 : 16
-  const onRim = style === 'frame'
+  const joinedFrame = style === 'frame' || style === 'frame-docked'
+  const dockedFrame = style === 'frame-docked'
+  const titleSize = design.subtitle?.trim() ? 13 : joinedFrame || style === 'frame-rails' || style === 'raised' ? 22 : 16
   const details = []
   if (motif !== 'none') {
     const { x, y } = anchors.motif
-    details.push(onRim ? openFrameDock(motif, x, y, radius, 0, hanger).polygons :
+    details.push(dockedFrame ? openFrameDock(motif, x, y, radius, 0, hanger).polygons :
       decoration(motif, x, y, hanger === 'hole' && shape === 'heart' ? 5 : radius))
   }
   if (shape === 'round' && style === 'relief') {
@@ -490,16 +523,17 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
     textPolygons(font, design.subtitle, anchors.subtitle.y, textWidth, 9 * lettering, anchors.subtitle.x),
     textPolygons(font, year, anchors.year.y, 25, 9 * lettering, anchors.year.x)
   ]
-  if (onRim) {
+  if (joinedFrame) {
+    const fit = dockedFrame ? frameText : fitFrameText
     letteringAreas = letteringAreas.map((group, i) => {
       const field = ['text','subtitle','year'][i]
-      return frameText(group, design[field], anchors[field].x, anchors[field].y)
+      return fit(group, design[field], anchors[field].x, anchors[field].y)
     })
   }
   details.push(...letteringAreas)
   for (const object of design.objects ?? []) {
     const { type, x, y, radius, rotation = 0 } = object
-    if (onRim) {
+    if (dockedFrame) {
       details.push(openFrameDock(type, x, y, radius, rotation, hanger).polygons)
       continue
     }
@@ -513,8 +547,8 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
     }))) : cutout)
   }
   const visible = details.filter(group => group.length)
-  const combined = !onRim && visible.length ? clip.union(...visible) : []
-  const border = onRim ? [] : design.border === 'rim'
+  const combined = !joinedFrame && visible.length ? clip.union(...visible) : []
+  const border = joinedFrame ? [] : design.border === 'rim'
     ? (style === 'raised' ? [clip.difference(area, polygon(points.map(([x,y]) => [x*.86,y*.86])))] : [])
     : borderCuts(points, area, combined, design.border ?? 'none')
   const detailArea = combined.length || border.length ? clip.intersection(clip.union(combined, ...border), area) : []
@@ -522,7 +556,10 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
   const cutouts = style === 'silhouette' ? stencilCuts(detailArea, 1.2 * 100 / size) : []
   let base = cutouts.length ? clip.difference(blank, cutouts) : blank
   if (style === 'frame-rails') base = connectFrame(blank, area, detailArea, letteringAreas.map(group => group.length ? clip.intersection(group, area) : []))
-  if (onRim) base = joinFrameParts(blank, clip.difference(blank, area), visible, 1.45 * 100 / size)
+  if (joinedFrame) {
+    base = joinFrameParts(blank, clip.difference(blank, area), visible, 1.45 * 100 / size)
+    if (!dockedFrame) base = removeTinyEdges(base)
+  }
   const reliefHeight = style === 'raised' ? 1.2 : .85
   if (style === 'raised' && part === 'accent') {
     base = relief
