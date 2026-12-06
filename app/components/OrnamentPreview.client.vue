@@ -1,7 +1,7 @@
 <script setup>
 import opentype from 'opentype.js'
 import { designAnchors, ornamentMesh } from '~~/shared/mesh.mjs'
-import { frameFonts, hasSeparateCuff, ornamentFont } from '~~/shared/ornament.mjs'
+import { hasSeparateCuff, ornamentFont } from '~~/shared/ornament.mjs'
 
 const props = defineProps({ design: Object, color: String, cuffColor: String, accentColor: String, arranging: Boolean, targets: Array, selected: String })
 const emit = defineEmits(['select', 'move'])
@@ -11,6 +11,7 @@ const failed = ref(false)
 const angle = ref('front')
 let context, observer, model, drag
 const fonts = new Map()
+let renderRevision = 0
 let width = 0, height = 0, zoomLevel = 1
 let yaw = -.12, pitch = .10
 let disposed = false
@@ -118,14 +119,41 @@ function handleCenter(target) {
   return [width/2 + target.x * scale, (height-24)/2 - target.y * scale + 3 * pixelsPerUnit()]
 }
 
-function renderDesign() {
-  const design = { ...props.design, text: props.design.text.trim(), year: props.design.year.replace(/\D/g, '') }
-  const font = fonts.get(ornamentFont(design))
-  if (!font) return
-  model = hasSeparateCuff(design)
-    ? [[ornamentMesh(design, font, 'silhouette', 'body'), 0], [ornamentMesh(design, font, 'silhouette', 'cuff'), 1]]
-    : [[ornamentMesh(design, font), 0]]
-  draw()
+function loadFont(name) {
+  if (!fonts.has(name)) {
+    fonts.set(name, fetch('/fonts/' + name).then(async response => {
+      if (!response.ok) throw new Error('Font unavailable')
+      return opentype.parse(await response.arrayBuffer())
+    }).catch(error => {
+      fonts.delete(name)
+      throw error
+    }))
+  }
+  return fonts.get(name)
+}
+
+async function renderDesign() {
+  if (!context) return
+  const revision = ++renderRevision
+  const filename = ornamentFont(props.design)
+  try {
+    const font = await loadFont(filename)
+    if (disposed || revision !== renderRevision) return
+    const design = { ...props.design, text: props.design.text.trim(), year: props.design.year.replace(/\D/g, '') }
+    model = hasSeparateCuff(design)
+      ? [[ornamentMesh(design, font, 'silhouette', 'body'), 0], [ornamentMesh(design, font, 'silhouette', 'cuff'), 1]]
+      : [[ornamentMesh(design, font), 0]]
+    draw()
+    failed.value = false
+    ready.value = true
+  } catch (error) {
+    if (disposed || revision !== renderRevision) return
+    console.error('Could not render the ornament preview', error)
+    context.clearRect(0, 0, width, height)
+    model = undefined
+    ready.value = false
+    failed.value = true
+  }
 }
 
 function begin(event) {
@@ -164,23 +192,15 @@ function move(event) {
 
 watch(() => props.design, renderDesign, { deep: true })
 watch(() => [props.color, props.cuffColor, props.accentColor, props.arranging, props.selected, props.targets], draw)
-watch(canvas, async (element) => {
+watch(canvas, element => {
   if (!element || observer) return
   try {
     context = element.getContext('2d')
     if (!context) throw new Error('Canvas rendering is unavailable')
-    const names = ['playfair-latin.woff', ...frameFonts.map(item => item.id + '-latin.woff')]
-    await Promise.all(names.map(async name => {
-      const response = await fetch('/fonts/' + name)
-      if (!response.ok) throw new Error('Font unavailable')
-      fonts.set(name, opentype.parse(await response.arrayBuffer()))
-    }))
-    if (disposed) return
     observer = new ResizeObserver(resize)
     observer.observe(element)
-    renderDesign()
     resize()
-    ready.value = true
+    renderDesign()
   } catch (error) {
     console.error("Could not initialise the ornament preview", error)
     if (!disposed) failed.value = true

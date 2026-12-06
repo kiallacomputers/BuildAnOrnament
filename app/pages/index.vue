@@ -1,5 +1,5 @@
 <script setup>
-import { borders, colors, defaults, frameFonts, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
+import { borders, colors, defaults, frameFontGroups, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
 import { designAnchors, openFrameDock, shapeIcon } from '~~/shared/mesh.mjs'
 
 const route = useRoute()
@@ -244,7 +244,9 @@ async function checkout() {
             <label v-if="design.style === 'frame'" class="field">
               <span>Connected lettering font</span>
               <select v-model="design.frameFont">
-                <option v-for="item in frameFonts" :key="item.id" :value="item.id">{{ item.name }}</option>
+                <optgroup v-for="(fonts, group) in frameFontGroups" :key="group" :label="group">
+                  <option v-for="font in fonts" :key="font.id" :value="font.id">{{ font.name }}</option>
+                </optgroup>
               </select>
             </label>
             <label class="field"><span>Second line <small class="legend-note">· Optional</small></span><input v-model="design.subtitle" type="text" maxlength="20" placeholder="Add a short message" autocomplete="off"></label>

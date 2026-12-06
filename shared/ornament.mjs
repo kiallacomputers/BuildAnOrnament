@@ -37,13 +37,33 @@ export const styles = [
   { id: 'raised', name: 'Raised details', description: 'Solid backing with a raised design' },
   { id: 'silhouette', name: 'Stencil', description: 'Solid backing with cut-through details' }
 ]
-export const frameFonts = [
-  { id: 'lobster', name: 'Lobster' },
-  { id: 'pacifico', name: 'Pacifico' },
-  { id: 'oleo-script', name: 'Oleo Script Bold' },
-  { id: 'dancing-script', name: 'Dancing Script Bold' },
-  { id: 'leckerli-one', name: 'Leckerli One' }
-]
+export const frameFontGroups = {
+  'Bold & playful': [
+    { id: 'lobster', name: 'Lobster' },
+    { id: 'oleo-script', name: 'Oleo Script Bold' },
+    { id: 'leckerli-one', name: 'Leckerli One' },
+    { id: 'berkshire-swash', name: 'Berkshire Swash' },
+    { id: 'galada', name: 'Galada' },
+    { id: 'pattaya', name: 'Pattaya' }
+  ],
+  'Flowing script': [
+    { id: 'pacifico', name: 'Pacifico' },
+    { id: 'cookie', name: 'Cookie' },
+    { id: 'courgette', name: 'Courgette' },
+    { id: 'damion', name: 'Damion' },
+    { id: 'norican', name: 'Norican' },
+    { id: 'satisfy', name: 'Satisfy' },
+    { id: 'yellowtail', name: 'Yellowtail' },
+    { id: 'yesteryear', name: 'Yesteryear' }
+  ],
+  'Handwritten & brush': [
+    { id: 'dancing-script', name: 'Dancing Script Bold' },
+    { id: 'caveat-brush', name: 'Caveat Brush' },
+    { id: 'kaushan-script', name: 'Kaushan Script' },
+    { id: 'merienda', name: 'Merienda Bold' }
+  ]
+}
+const frameFonts = Object.values(frameFontGroups).flat()
 
 export function ornamentFont(design, style = design.style) {
   return style === 'frame' ? (design.frameFont || 'lobster') + '-latin.woff' : 'playfair-latin.woff'
