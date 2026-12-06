@@ -1,0 +1,102 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import type { H3Event } from 'h3'
+import { price, validateDesign } from '~~/shared/ornament.mjs'
+
+const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+const cookieName = (id: string) => 'ornament_' + id
+
+interface CheckoutSession {
+  id: string
+  url?: string
+  mode: string
+  status: string
+  payment_status: string
+  amount_total: number
+  currency: string
+  metadata?: Record<string, string>
+}
+
+async function stripe(event: H3Event, path: string, body?: URLSearchParams) {
+  const { stripeSecretKey } = useRuntimeConfig(event)
+  if (!stripeSecretKey) {
+    throw createError({ statusCode: 503, statusMessage: 'Stripe checkout is not configured yet.' })
+  }
+  try {
+    return await $fetch<CheckoutSession>('https://api.stripe.com/v1/checkout/sessions' + path, {
+      method: body ? 'POST' : 'GET',
+      body: body?.toString(),
+      headers: {
+        Authorization: 'Bearer ' + stripeSecretKey,
+        ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {})
+      },
+      retry: 0,
+      timeout: 12000
+    })
+  } catch {
+    throw createError({ statusCode: 502, statusMessage: 'Stripe is unavailable. Please try again.' })
+  }
+}
+
+export async function startCheckout(event: H3Event, design: NonNullable<ReturnType<typeof validateDesign>>) {
+  const { siteUrl } = useRuntimeConfig(event)
+  const origin = new URL(siteUrl).origin
+  const incomingOrigin = getHeader(event, 'origin')
+  if (incomingOrigin && incomingOrigin !== origin) {
+    throw createError({ statusCode: 403, statusMessage: 'Open the configured storefront URL to check out.' })
+  }
+  const token = randomBytes(32).toString('hex')
+  const { positions, objects, ...mainDesign } = design
+  const form = new URLSearchParams({
+    mode: 'payment',
+    'payment_method_types[0]': 'card',
+    success_url: origin + '/complete?session_id={CHECKOUT_SESSION_ID}',
+    cancel_url: origin + '/?checkout=cancelled',
+    'line_items[0][quantity]': '1',
+    'line_items[0][price_data][currency]': price.currency,
+    'line_items[0][price_data][unit_amount]': String(price.amount),
+    'line_items[0][price_data][product_data][name]': 'Custom Christmas ornament STL',
+    'metadata[product]': 'evergreen-ornament-v2',
+    'metadata[design]': JSON.stringify(mainDesign),
+    'metadata[positions]': JSON.stringify(positions),
+    'metadata[objects]': JSON.stringify(objects),
+    'metadata[download_key]': hash(token)
+  })
+  const session = await stripe(event, '', form)
+  if (!session.url || new URL(session.url).hostname !== 'checkout.stripe.com') {
+    throw createError({ statusCode: 502, statusMessage: 'Stripe did not return a checkout link.' })
+  }
+  setCookie(event, cookieName(session.id), token, {
+    httpOnly: true, sameSite: 'lax', secure: origin.startsWith('https:'), path: '/', maxAge: 60 * 60 * 24 * 30
+  })
+  return { url: session.url }
+}
+
+export async function requirePaidDesign(event: H3Event) {
+  setHeader(event, 'Cache-Control', 'private, no-store')
+  setHeader(event, 'Referrer-Policy', 'no-referrer')
+  const id = getQuery(event).session_id
+  if (typeof id !== 'string' || !/^cs_(test|live)_[a-zA-Z0-9]{1,160}$/.test(id)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid checkout session.' })
+  }
+  const token = getCookie(event, cookieName(id))
+  if (!token) throw createError({ statusCode: 403, statusMessage: 'Open this link in the browser used for checkout.' })
+  const session = await stripe(event, '/' + id)
+  const metadata = session.metadata
+  const boundKey = metadata?.download_key
+  if (!metadata || !['evergreen-ornament-v1', 'evergreen-ornament-v2'].includes(metadata.product) || !boundKey ||
+      !/^[a-f0-9]{64}$/.test(boundKey) ||
+      !timingSafeEqual(Buffer.from(boundKey, 'hex'), Buffer.from(hash(token), 'hex'))) {
+    throw createError({ statusCode: 403, statusMessage: 'This checkout is unavailable.' })
+  }
+  if (session.mode !== 'payment' || session.status !== 'complete' || session.payment_status !== 'paid' ||
+      session.amount_total !== price.amount || session.currency !== price.currency) {
+    throw createError({ statusCode: 402, statusMessage: 'Payment has not been confirmed.' })
+  }
+  const saved = JSON.parse(metadata.design ?? 'null')
+  if (saved && metadata.positions) saved.positions = JSON.parse(metadata.positions)
+  if (saved && metadata.objects) saved.objects = JSON.parse(metadata.objects)
+  const design = validateDesign(saved)
+  if (!design) throw createError({ statusCode: 404, statusMessage: 'The ornament design could not be found.' })
+  const style = metadata.product === 'evergreen-ornament-v1' ? 'relief' : 'silhouette'
+  return { design, style }
+}
