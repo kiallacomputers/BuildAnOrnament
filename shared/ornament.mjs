@@ -37,6 +37,14 @@ export const styles = [
   { id: 'raised', name: 'Raised details', description: 'Solid backing with a raised design' },
   { id: 'silhouette', name: 'Stencil', description: 'Solid backing with cut-through details' }
 ]
+export const frameFonts = [
+  { id: 'lobster', name: 'Lobster' },
+  { id: 'pacifico', name: 'Pacifico' }
+]
+
+export function ornamentFont(design, style = design.style) {
+  return style === 'frame' ? (design.frameFont || 'lobster') + '-latin.woff' : 'playfair-latin.woff'
+}
 
 export const borders = [
   { id: 'none', name: 'Plain' },
@@ -69,7 +77,7 @@ export const price = { amount: 495, currency: 'aud', label: 'A$4.95' }
 export const defaults = {
   shape: 'round', text: 'The Wilsons', subtitle: '', year: '2026', motif: 'snowflake',
   color: 'pine', size: 80, thickness: 3, border: 'none', hanger: 'loop', lettering: 100,
-  positions: {}, objects: [], cuffColor: 'none', style: 'silhouette', accentColor: 'cranberry'
+  positions: {}, objects: [], cuffColor: 'none', style: 'silhouette', accentColor: 'cranberry', frameFont: 'lobster'
 }
 
 export const presets = [
@@ -105,10 +113,11 @@ export function validateDesign(value) {
   if (!value || typeof value !== 'object') return null
   const { shape, text, subtitle = '', year, motif, color, size, thickness,
     border = 'none', hanger = 'loop', lettering = 100, positions = {}, objects = [], cuffColor = 'none',
-    style = 'silhouette', accentColor = defaults.accentColor } = value
+    style = 'silhouette', accentColor = defaults.accentColor, frameFont = defaults.frameFont } = value
   if (![ [shapes, shape], [motifs, motif], [colors, color], [colors, accentColor], [styles, style], [borders, border], [hangers, hanger] ]
     .every(([options, selected]) => options.some(item => item.id === selected))) return null
   if (style !== 'silhouette' && shape !== 'round') return null
+  if (!frameFonts.some(item => item.id === frameFont)) return null
   if (cuffColor !== 'none' && !colors.some(item => item.id === cuffColor)) return null
   if (!validText(text) || !validText(subtitle) || typeof year !== 'string' || !/^\d{0,4}$/.test(year)) return null
   if (!Number.isInteger(size) || size < 60 || size > 100 ||
@@ -123,5 +132,6 @@ export function validateDesign(value) {
   const cleanPositions = Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, { x, y }]))
   const cleanObjects = objects.map(({ x, y, type, radius, rotation = 0 }) => ({ x, y, type, radius, rotation }))
   return { shape, text: text.trim(), subtitle: subtitle.trim(), year, motif, color, size, thickness, border, hanger, lettering,
-    positions: cleanPositions, objects: cleanObjects, cuffColor: shape === 'stocking' ? cuffColor : 'none', style, accentColor }
+    positions: cleanPositions, objects: cleanObjects, cuffColor: shape === 'stocking' ? cuffColor : 'none',
+    style, accentColor, frameFont }
 }

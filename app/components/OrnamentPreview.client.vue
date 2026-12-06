@@ -1,7 +1,7 @@
 <script setup>
 import opentype from 'opentype.js'
 import { designAnchors, ornamentMesh } from '~~/shared/mesh.mjs'
-import { hasSeparateCuff } from '~~/shared/ornament.mjs'
+import { frameFonts, hasSeparateCuff, ornamentFont } from '~~/shared/ornament.mjs'
 
 const props = defineProps({ design: Object, color: String, cuffColor: String, accentColor: String, arranging: Boolean, targets: Array, selected: String })
 const emit = defineEmits(['select', 'move'])
@@ -9,7 +9,8 @@ const canvas = useTemplateRef('ornamentCanvas')
 const ready = ref(false)
 const failed = ref(false)
 const angle = ref('front')
-let context, observer, font, model, drag
+let context, observer, model, drag
+const fonts = new Map()
 let width = 0, height = 0, zoomLevel = 1
 let yaw = -.12, pitch = .10
 let disposed = false
@@ -118,8 +119,9 @@ function handleCenter(target) {
 }
 
 function renderDesign() {
-  if (!font) return
   const design = { ...props.design, text: props.design.text.trim(), year: props.design.year.replace(/\D/g, '') }
+  const font = fonts.get(ornamentFont(design))
+  if (!font) return
   model = hasSeparateCuff(design)
     ? [[ornamentMesh(design, font, 'silhouette', 'body'), 0], [ornamentMesh(design, font, 'silhouette', 'cuff'), 1]]
     : [[ornamentMesh(design, font), 0]]
@@ -167,11 +169,13 @@ watch(canvas, async (element) => {
   try {
     context = element.getContext('2d')
     if (!context) throw new Error('Canvas rendering is unavailable')
-    const response = await fetch('/fonts/playfair-latin.woff')
-    if (!response.ok) throw new Error('Font unavailable')
-    const buffer = await response.arrayBuffer()
+    const names = ['playfair-latin.woff', ...frameFonts.map(item => item.id + '-latin.woff')]
+    await Promise.all(names.map(async name => {
+      const response = await fetch('/fonts/' + name)
+      if (!response.ok) throw new Error('Font unavailable')
+      fonts.set(name, opentype.parse(await response.arrayBuffer()))
+    }))
     if (disposed) return
-    font = opentype.parse(buffer)
     observer = new ResizeObserver(resize)
     observer.observe(element)
     renderDesign()

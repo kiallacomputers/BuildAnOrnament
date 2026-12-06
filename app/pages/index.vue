@@ -1,6 +1,6 @@
 <script setup>
-import { borders, colors, defaults, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
-import { designAnchors, shapeIcon } from '~~/shared/mesh.mjs'
+import { borders, colors, defaults, frameFonts, hangers, hasSeparateCuff, motifs, objectTypes, presets, price, shapes, styles, validateDesign } from '~~/shared/ornament.mjs'
+import { designAnchors, openFrameDock, shapeIcon } from '~~/shared/mesh.mjs'
 
 const route = useRoute()
 const design = reactive({ ...defaults })
@@ -21,9 +21,16 @@ const designTargets = computed(() => {
     { id: 'year', name: 'Year', enabled: design.year },
     { id: 'motif', name: 'Main decoration', enabled: design.motif !== 'none' }
   ]
-  const main = fields.filter(item => item.enabled).map(item => ({ ...item, ...anchors[item.id] }))
+  const dock = (type, point, radius, rotation) => {
+    if (design.style !== 'frame') return point
+    const { x, y } = openFrameDock(type, point.x, point.y, radius, rotation, design.hanger)
+    return { x, y }
+  }
+  const main = fields.filter(item => item.enabled).map(item => ({
+    ...item, ...(item.id === 'motif' ? dock(design.motif, anchors.motif, 11) : anchors[item.id])
+  }))
   return main.concat(design.objects.map((item, i) => ({
-    ...item, id: 'object-' + i,
+    ...item, ...dock(item.type, item, item.radius, item.rotation), id: 'object-' + i,
     name: objectTypes.find(type => type.id === item.type)?.name + ' ' + (i + 1)
   })))
 })
@@ -103,7 +110,8 @@ function updateObject(changes) {
 
 function duplicateObject() {
   if (!currentTarget.value?.radius || design.objects.length >= 8) return
-  const { type, x, y, radius, rotation } = currentTarget.value
+  const source = design.objects[Number(selected.value.slice('object-'.length))]
+  const { type, x, y, radius, rotation } = source
   const index = design.objects.length
   design.objects = [...design.objects, { type, x: x < 36 ? x + 10 : x - 10, y, radius, rotation }]
   selectTarget('object-' + index)
@@ -162,7 +170,7 @@ async function checkout() {
     <div class="studio-grid">
       <section class="preview-card" aria-labelledby="preview-title">
         <div class="panel-header">
-          <div><h2 id="preview-title">Your ornament</h2><p>{{ arranging ? 'Move text and decorations on the silhouette' : 'Drag to rotate the 3D model' }}</p></div>
+          <div><h2 id="preview-title">Your ornament</h2><p>{{ arranging ? (design.style === 'frame' ? 'Slide decorations around the rim or move the lettering' : 'Move text and decorations') : 'Drag to rotate the 3D model' }}</p></div>
           <button class="arrange-button" type="button" :aria-pressed="arranging" @click="toggleArrange">{{ arranging ? 'Done arranging' : 'Arrange' }}</button>
         </div>
         <div class="stage">
@@ -233,6 +241,12 @@ async function checkout() {
               <label class="field"><span>Personalised text</span><input v-model="design.text" type="text" maxlength="20" placeholder="Your name" autocomplete="off"></label>
               <label class="field year-field"><span>Year</span><input v-model="design.year" type="text" inputmode="numeric" pattern="[0-9]{0,4}" maxlength="4" placeholder="2026" autocomplete="off"></label>
             </div>
+            <label v-if="design.style === 'frame'" class="field">
+              <span>Connected lettering font</span>
+              <select v-model="design.frameFont">
+                <option v-for="item in frameFonts" :key="item.id" :value="item.id">{{ item.name }}</option>
+              </select>
+            </label>
             <label class="field"><span>Second line <small class="legend-note">· Optional</small></span><input v-model="design.subtitle" type="text" maxlength="20" placeholder="Add a short message" autocomplete="off"></label>
 
             <fieldset>

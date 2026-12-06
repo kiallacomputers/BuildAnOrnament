@@ -159,12 +159,16 @@ export function designAnchors(design) {
   const x = design.shape === 'stocking' ? -7 : 0
   const hasSubtitle = Boolean(design.subtitle?.trim())
   const motifY = design.hanger === 'hole' && design.shape === 'heart' ? -7 : iconY
-  return {
+  const anchors = {
     text: { x, y: titleY + (hasSubtitle ? 4 : 0), ...design.positions?.text },
     subtitle: { x, y: titleY - 8, ...design.positions?.subtitle },
     year: { x, y: yearY - (hasSubtitle ? 3 : 0), ...design.positions?.year },
     motif: { x, y: motifY, ...design.positions?.motif }
   }
+  if (design.style === 'frame') {
+    for (const key of ['text','subtitle','year']) anchors[key].y = Math.max(-34, Math.min(32, anchors[key].y))
+  }
+  return anchors
 }
 
 const interiorCache = new Map()
@@ -267,6 +271,98 @@ function connectFrame(blank, opening, details, lettering) {
   return clip.intersection(clip.union(assembled, ...connectors), blank)
 }
 
+function closestJoin(from, to, best) {
+  for (const a of from) for (const b of to) {
+    for (let j = 0; j < b.length - 1; j++) {
+      const start = b[j], end = b[j + 1]
+      const dx = end[0] - start[0], dy = end[1] - start[1]
+      const length = dx*dx + dy*dy
+      if (!length) continue
+      for (let i = 0; i < a.length - 1; i++) {
+        const p = a[i], px = p[0]-start[0], py = p[1]-start[1]
+        const t = Math.max(0, Math.min(1, (px*dx + py*dy) / length))
+        const x = start[0]+t*dx, y = start[1]+t*dy
+        const square = (p[0]-x)**2 + (p[1]-y)**2
+        if (square < best.square) best = { p, q: [x,y], square }
+      }
+    }
+  }
+  return best
+}
+
+function joinFrameParts(blank, frame, details, width) {
+  const components = clip.intersection(clip.union(frame, ...details), blank)
+  if (components.length < 2) return components
+  // Start at the rim, attaching each floating part through the shortest available join.
+  const connected = new Set([0])
+  const nearest = new Map()
+  const joints = []
+  let added = 0
+  while (connected.size < components.length) {
+    let next, best = { square: Infinity }
+    for (let i = 1; i < components.length; i++) {
+      if (connected.has(i)) continue
+      const forward = closestJoin(components[i], components[added], nearest.get(i) ?? { square: Infinity })
+      const choice = closestJoin(components[added], components[i], forward)
+      nearest.set(i, choice)
+      if (choice.square < best.square) { next = i; best = choice }
+    }
+    if (next === undefined) break
+    const { p, q, square } = best
+    const distance = Math.sqrt(square)
+    if (distance > 1e-6) {
+      const offset = p.map((value, i) => (q[i]-value) * .95 / distance)
+      joints.push(line(...p.map((value,i) => value-offset[i]), ...q.map((value,i) => value+offset[i]), width))
+    } else {
+      joints.push(polygon(ellipse(...p, width*.6, width*.6, 18)))
+    }
+    connected.add(next)
+    added = next
+  }
+  return clip.intersection(clip.union(components, ...joints), blank)
+}
+
+function mapPoints(group, transform) {
+  const snap = value => Math.round(value * 1e6) / 1e6
+  return group.map(part => part.map(ring => ring.map(point => transform(...point).map(snap))))
+}
+
+function frameText(group, text, x, y) {
+  if (!group.length) return group
+  const coordinates = group.flat(2).map(([px]) => px)
+  const min = Math.min(...coordinates), max = Math.max(...coordinates)
+  const chord = Math.sqrt(1 - Math.min(.88, ((y+3)/46)**2))
+  const edge = 47 * chord
+  const center = (min+max)/2
+  const usable = Math.max(10, edge - Math.min(12, Math.abs(x)*.25))
+  // Span the chord with the lettering itself. Short initials sit against the nearest side.
+  const short = text.replace(/\s/g, '').length < 3
+  const fittedWidth = short ? Math.min((max-min)*1.7, usable*1.45) : usable*2
+  const midpoint = short ? Math.sign(x || -1) * (edge-fittedWidth/2) :
+    Math.max(-edge+usable, Math.min(edge-usable, x))
+  return mapPoints(group, (px,py) => [midpoint+(px-center)*fittedWidth/(max-min),py])
+}
+
+export function openFrameDock(type, x, y, radius, rotation = 0, hanger = 'loop') {
+  if (hanger === 'hole' && y > 20 && Math.abs(x) < 12) x = Math.sign(x || 1) * 14
+  const dy = y + 3
+  const magnitude = Math.hypot(x,dy) || 1
+  const direction = [x/magnitude, dy/magnitude]
+  if (!direction[0] && !direction[1]) direction[1] = 1
+  const angle = rotation * Math.PI / 180
+  const cos = Math.cos(angle), sin = Math.sin(angle)
+  const group = mapPoints(decoration(type,0,0,radius), (px,py) => [px*cos-py*sin,px*sin+py*cos])
+  const [ux,uy] = direction
+  const a = (ux/47.2)**2 + (uy/45.2)**2
+  const reach = Math.min(...group.flat(2).map(([px,py]) => {
+    const b = 2*(px*ux/47.2**2 + py*uy/45.2**2)
+    const c = (px/47.2)**2 + (py/45.2)**2 - 1
+    return (-b + Math.sqrt(b*b-4*a*c)) / (2*a)
+  }))
+  const point = {x: ux*reach, y: uy*reach-3}
+  return { ...point, polygons: mapPoints(group, (px,py) => [px+point.x,py+point.y]) }
+}
+
 function capTriangles(points, holes) {
   // Earcut can omit intermediate vertices on a straight edge. Keep those
   // vertices on both the cap and the wall so the resulting mesh has no seams.
@@ -362,24 +458,38 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
   const anchors = style === 'relief' ? {
     text: { x: 0, y: titleY }, subtitle: { x: 0, y: titleY-8 },
     year: { x: 0, y: yearY }, motif: { x: 0, y: iconY }
-  } : designAnchors(design)
+  } : designAnchors(style === 'frame-rails' ? { ...design, style } : design)
   const lettering = (design.lettering ?? 100) / 100
-  const titleSize = design.subtitle?.trim() ? 13 : ['frame', 'raised'].includes(style) ? 22 : 16
+  const titleSize = design.subtitle?.trim() ? 13 : ['frame', 'frame-rails', 'raised'].includes(style) ? 22 : 16
+  const onRim = style === 'frame'
   const details = []
-  if (motif !== 'none') details.push(decoration(motif, anchors.motif.x, anchors.motif.y,
-    hanger === 'hole' && shape === 'heart' ? 5 : radius))
+  if (motif !== 'none') {
+    const { x, y } = anchors.motif
+    details.push(onRim ? openFrameDock(motif, x, y, radius, 0, hanger).polygons :
+      decoration(motif, x, y, hanger === 'hole' && shape === 'heart' ? 5 : radius))
+  }
   if (shape === 'round' && style === 'relief') {
     for (const x of [-21,21]) details.push(sparkle(x, 15, 3))
     if (year) for (const x of [-15,15]) details.push(line(x-3,-22,x+3,-22,1.2))
   }
-  const letteringAreas = [
+  let letteringAreas = [
     textPolygons(font, text, anchors.text.y, textWidth, titleSize * lettering, anchors.text.x),
     textPolygons(font, design.subtitle, anchors.subtitle.y, textWidth, 9 * lettering, anchors.subtitle.x),
     textPolygons(font, year, anchors.year.y, 25, 9 * lettering, anchors.year.x)
   ]
+  if (onRim) {
+    letteringAreas = letteringAreas.map((group, i) => {
+      const field = ['text','subtitle','year'][i]
+      return frameText(group, design[field], anchors[field].x, anchors[field].y)
+    })
+  }
   details.push(...letteringAreas)
   for (const object of design.objects ?? []) {
     const { type, x, y, radius, rotation = 0 } = object
+    if (onRim) {
+      details.push(openFrameDock(type, x, y, radius, rotation, hanger).polygons)
+      continue
+    }
     const cutout = decoration(type, x, y, radius)
     const angle = rotation * Math.PI / 180
     const cos = Math.cos(angle), sin = Math.sin(angle)
@@ -390,15 +500,16 @@ export function ornamentMesh(design, font, style = design.style ?? 'silhouette',
     }))) : cutout)
   }
   const visible = details.filter(group => group.length)
-  const combined = visible.length ? clip.union(...visible) : []
-  const border = design.border === 'rim'
+  const combined = !onRim && visible.length ? clip.union(...visible) : []
+  const border = onRim ? [] : design.border === 'rim'
     ? (style === 'raised' ? [clip.difference(area, polygon(points.map(([x,y]) => [x*.86,y*.86])))] : [])
     : borderCuts(points, area, combined, design.border ?? 'none')
   const detailArea = combined.length || border.length ? clip.intersection(clip.union(combined, ...border), area) : []
   const relief = ['relief', 'raised'].includes(style) ? detailArea : []
   const cutouts = style === 'silhouette' ? stencilCuts(detailArea, 1.2 * 100 / size) : []
   let base = cutouts.length ? clip.difference(blank, cutouts) : blank
-  if (style === 'frame') base = connectFrame(blank, area, detailArea, letteringAreas.map(group => group.length ? clip.intersection(group, area) : []))
+  if (style === 'frame-rails') base = connectFrame(blank, area, detailArea, letteringAreas.map(group => group.length ? clip.intersection(group, area) : []))
+  if (onRim) base = joinFrameParts(blank, clip.difference(blank, area), visible, 1.45 * 100 / size)
   const reliefHeight = style === 'raised' ? 1.2 : .85
   if (style === 'raised' && part === 'accent') {
     base = relief
