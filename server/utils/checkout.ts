@@ -40,14 +40,40 @@ async function stripe(event: H3Event, path: string, body?: URLSearchParams) {
       retry: 0,
       timeout: 12000
     })
-  } catch {
+  } catch (error) {
+    const response = (error as { response?: { status?: number, headers?: Headers } }).response
+    // Keep request payloads, customer details and credentials out of logs.
+    console.error('Stripe Checkout API request failed', {
+      status: response?.status,
+      requestId: response?.headers?.get('request-id') ?? undefined
+    })
+    if (response?.status === 401 || response?.status === 403) {
+      throw createError({ statusCode: 503, statusMessage: 'Stripe checkout credentials are invalid or lack access.' })
+    }
     throw createError({ statusCode: 502, statusMessage: 'Stripe is unavailable. Please try again.' })
+  }
+}
+
+function storefrontOrigin(setting: string) {
+  try {
+    const value = setting.trim().replace(/^(['"])(.*)\1$/, '$2')
+    if (!value) throw new Error('Missing storefront URL')
+    const url = new URL(value.includes('://') ? value : 'https://' + value)
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+        url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('Invalid storefront URL')
+    }
+    return url.origin
+  } catch {
+    console.error('Checkout requires NUXT_SITE_URL to contain the public storefront origin.')
+    throw createError({ statusCode: 503, statusMessage: 'Checkout needs a valid storefront URL.' })
   }
 }
 
 export async function startCheckout(event: H3Event, design: NonNullable<ReturnType<typeof validateDesign>>) {
   const { siteUrl } = useRuntimeConfig(event)
-  const origin = new URL(siteUrl).origin
+  const origin = storefrontOrigin(siteUrl)
   const incomingOrigin = getHeader(event, 'origin')
   if (incomingOrigin && incomingOrigin !== origin) {
     throw createError({ statusCode: 403, statusMessage: 'Open the configured storefront URL to check out.' })
